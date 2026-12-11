@@ -183,7 +183,7 @@ python3.12 collection_recovery.py
 
 | 步骤 | 输出／门禁 |
 |---|---|
-| `prepare` | 私有待审预览、正文／草稿 hash、逐主张 pending 模板；不是新闻发布 |
+| `prepare` | 私有待审预览、正文／草稿 hash、逐主张 pending 模板及 `publication-workspace.md`；工作包含精确引文、完整冻结材料、来源时间和缺口，不是新闻发布 |
 | 人工审核 | 主张可 pending／approve／revise／reject；每条须核查原源支持、归因、数字与条件、时间版本和反证，填写理由；整篇另核最终正文与范围缺口 |
 | `stage` | 只有全部主张及整篇明确 approve 才输出私有 Markdown 与公开批准摘要；任何 pending／revise／reject、漏项或旧 hash 均拒绝 |
 | 正式构建 | 每篇新稿／修改稿需同名 `.review.json`，正文 hash 与主张标识必须完整匹配；先校验再清理和生成 dist，拒绝并发写入 |
@@ -202,10 +202,20 @@ npm run review:publication -- --mode stage \
   --review .audit-data/publication-review/publication-review.json \
   --output .audit-data/publication-ready
 
+# 只读诊断当前记录，返回 pending / changes_requested / rejected / stale / ready_to_stage。
+# inspect 成功退出只表示诊断完成，不代表发布许可；它不写文件或批准记录。
+npm run review:publication -- --mode inspect \
+  --input .audit-data/editorial-draft/pending-draft.json \
+  --review .audit-data/publication-review/publication-review.json
+
 # 获得这篇稿件的明确发布授权后，才将对应 .md 与 .review.json 一起加入 issues/，走 PR。
 npm run check:publication
 npm run build
 ```
+
+`prepare` 的工作包集中展示每条主张、精确引文、可点击原源、版本／时间及已有摘要／发行说明全文，方便对照填写 JSON；它不自动补完整论文或独立证据。工作包是 prepare 时的待审材料快照，不自动同步后续 JSON 状态；当前记录用 `inspect` 查看。`inspect` 显示缺失／旧主张、未完成核查及全局阻塞项，只有共享的 stage 校验通过才标记 ready_to_stage；这仍不是正式发布许可。
+
+重复 prepare／stage 只复用**字节完全相同**的已有文件，不重写；任何已填写记录或不同修订包都在写入前拒绝覆盖。每次修订使用新的 `.audit-data/` 目录，保留旧记录，不自动迁移批准、不提供强制覆盖开关。若中断只缺少部分相同产物，再执行可补齐缺失文件；仍不是整包事务。
 
 私有审核理由、冻结原文和模型结果不进入公开批准摘要。摘要只包含编辑批准状态、核查项、主张标识、时间及内容指纹；不认证操作方身份，不证明现实事实。原草稿的 `publishable=false` 不变；正式稿是另行批准的独立产物，CLI 只暂存到 `.audit-data/`，不直接写 `issues/`、提交或发布 Pages。
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { describe, it, expect, vi } from 'vitest';
 import { generateDraft } from '../draft-editorial.ts';
-import { preparePublication, stagePublication, validateIssue, writePublication, runPublicationCli, type PublicationReview } from '../publication-gate.ts';
+import { preparePublication, stagePublication, validateIssue, writePublication, runPublicationCli, inspectPublication, type PublicationReview } from '../publication-gate.ts';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 async function fixture() {
@@ -96,6 +96,67 @@ describe('publication requires explicit claim and final-text approval',()=>{
       await writeFile(filename,JSON.stringify(review).replace('"decision":"approve"','"decision":"reject","decision":"approve"'));
       await expect(runPublicationCli(['--mode','stage','--input',input,'--review',filename],root)).rejects.toThrow(/Duplicate/);
       await expect(runPublicationCli(['--mode','prepare','--mode','stage'],root)).rejects.toThrow();
+    } finally {await rm(root,{recursive:true,force:true});}
+  });
+  it('prepare emits a private readable packet with quote, full frozen context and time basis',async()=>{
+    const root=await mkdtemp(path.join(os.tmpdir(),'review-packet-'));
+    try {
+      const draft=await fixture(),input=path.join(root,'draft.json');await writeFile(input,JSON.stringify(draft));
+      await runPublicationCli(['--mode','prepare','--input',input,'--date','2026-12-12','--title','AI 小报','--output','.audit-data/review'],root);
+      const packet=await readFile(path.join(root,'.audit-data/review/publication-workspace.md'),'utf8');
+      expect(packet).toContain('不可发布');expect(packet).toContain('The authors report 12 benchmark tasks');
+      expect(packet).toContain('Independent validation remains necessary');
+      expect(packet).toContain('announcement');expect(packet).toContain(preparePublication(draft,'2026-12-12','AI 小报').review.claims[0].claim_id);
+      expect(packet).toContain('counterevidence');expect(packet).toContain('(<https://arxiv.org/abs/2612.12345v1>)');
+    } finally {await rm(root,{recursive:true,force:true});}
+  });
+  it('inspection separates pending, requested changes, rejection, stale input and stage readiness',async()=>{
+    const draft=await fixture(),pending=preparePublication(draft,'2026-12-12','AI 小报').review,ready=approve(pending);
+    expect(inspectPublication(draft,pending)).toMatchObject({state:'pending',ready_to_stage:false,binding_current:true});
+    expect(inspectPublication(draft,ready)).toMatchObject({state:'ready_to_stage',ready_to_stage:true});
+    expect(inspectPublication(draft,{...ready,decision:'reject'})).toMatchObject({state:'rejected',ready_to_stage:false});
+    expect(inspectPublication(draft,{...ready,claims:[{...ready.claims[0],decision:'revise'}]})).toMatchObject({state:'changes_requested',ready_to_stage:false});
+    const stale=structuredClone(draft);stale.groups[0].claims[0].text='作者称基准有12项任务。';
+    expect(inspectPublication(stale,ready)).toMatchObject({state:'stale',binding_current:false,ready_to_stage:false});
+    expect(inspectPublication(draft,{...ready,claims:[]})).toMatchObject({state:'pending',missing_claim_ids:[ready.claims[0].claim_id]});
+    expect(()=>inspectPublication(draft,{...ready,claims:[...ready.claims,...ready.claims]})).toThrow();
+    expect(()=>inspectPublication(draft,{...ready,fact_verified:true})).toThrow();
+  });
+  it('unchecked approved claims are still blocking and inspect CLI never writes a bundle',async()=>{
+    const root=await mkdtemp(path.join(os.tmpdir(),'review-inspect-'));
+    try {
+      const draft=await fixture(),ready=approve(preparePublication(draft,'2026-12-12','AI 小报').review);
+      ready.claims[0].checks.counterevidence=false;
+      expect(inspectPublication(draft,ready)).toMatchObject({ready_to_stage:false,blocking_claim_ids:[ready.claims[0].claim_id]});
+      const input=path.join(root,'draft.json'),review=path.join(root,'review.json');
+      await writeFile(input,JSON.stringify(draft));await writeFile(review,JSON.stringify(ready));
+      await runPublicationCli(['--mode','inspect','--input',input,'--review',review],root);
+      await expect(readFile(path.join(root,'.audit-data/publication/2026-12-12.md'))).rejects.toThrow();
+    } finally {await rm(root,{recursive:true,force:true});}
+  });
+  it('repeat prepare is idempotent but never overwrites a filled review record',async()=>{
+    const root=await mkdtemp(path.join(os.tmpdir(),'review-preserve-'));
+    try {
+      const draft=await fixture(),input=path.join(root,'draft.json');await writeFile(input,JSON.stringify(draft));
+      const args=['--mode','prepare','--input',input,'--date','2026-12-12','--title','AI 小报','--output','.audit-data/review'];
+      await runPublicationCli(args,root);await runPublicationCli(args,root);
+      const reviewFile=path.join(root,'.audit-data/review/publication-review.json');
+      const filled=JSON.stringify(approve(preparePublication(draft,'2026-12-12','AI 小报').review),null,2)+'\n';
+      await writeFile(reviewFile,filled);
+      const preview=path.join(root,'.audit-data/review/publication-preview.md');await rm(preview);
+      await expect(runPublicationCli(args,root)).rejects.toThrow(/overwrite|fresh|覆盖/);
+      expect(await readFile(reviewFile,'utf8')).toBe(filled);
+      await expect(readFile(preview)).rejects.toThrow();
+    } finally {await rm(root,{recursive:true,force:true});}
+  });
+  it('staging a different approved revision cannot overwrite the old bundle',async()=>{
+    const root=await mkdtemp(path.join(os.tmpdir(),'revision-preserve-'));
+    try {
+      const draft=await fixture(),first=stagePublication(draft,approve(preparePublication(draft,'2026-12-12','AI 小报').review));
+      await writePublication(first,'.audit-data/ready',root);await writePublication(first,'.audit-data/ready',root);
+      const second=stagePublication(draft,approve(preparePublication(draft,'2026-12-12','不同标题').review));
+      await expect(writePublication(second,'.audit-data/ready',root)).rejects.toThrow(/overwrite|fresh|覆盖/);
+      expect(await readFile(path.join(root,'.audit-data/ready/2026-12-12.md'),'utf8')).toBe(first.markdown);
     } finally {await rm(root,{recursive:true,force:true});}
   });
   it('writes approved bundles only to private directories and refuses concurrent writers',async()=>{
