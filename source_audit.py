@@ -15,6 +15,7 @@ from pathlib import Path
 
 HOSTS = {"github.com", "api.github.com", "rss.arxiv.org", "export.arxiv.org", "arxiv.org"}
 LIMIT = 8 * 1024 * 1024
+ABSTRACT_LIMIT = 12_000
 
 
 def allowed(url):
@@ -94,6 +95,20 @@ def identity(url):
     return urllib.parse.urlunsplit(("https", p.hostname, p.path.rstrip("/"), "", ""))
 
 
+def arxiv_abstract(entry, is_atom, url):
+    # arXiv descriptive metadata only; do not export other publishers' page bodies.
+    if urllib.parse.urlsplit(url).hostname not in {"arxiv.org", "export.arxiv.org"}:
+        return {}
+    if is_atom:
+        abstract = entry.findtext("{http://www.w3.org/2005/Atom}summary", "").strip()
+    else:
+        description = entry.findtext("description", "").strip()
+        match = re.fullmatch(r"arXiv:\S+\s+Announce Type:\s*\S+\s+Abstract:\s*(.*)", description, re.S)
+        abstract = match.group(1).strip() if match else ""
+    status = "oversized" if len(abstract) > ABSTRACT_LIMIT else "available" if abstract else "missing"
+    return {"abstract_status": status, **({"abstract": abstract} if status == "available" else {})}
+
+
 def parse_feed(data):
     if re.search(rb"<!\s*(?:DOCTYPE|ENTITY)", data, re.I):
         raise ValueError("DTD and entities are not allowed")
@@ -126,6 +141,7 @@ def parse_feed(data):
                 "announce_type": e.findtext("{http://arxiv.org/schemas/atom}announce_type"),
             }
         )
+        rows[-1].update(arxiv_abstract(e, is_atom, url))
     ns = "{http://a9.com/-/spec/opensearch/1.1/}"
     total = root.findtext(ns + "totalResults")
     return rows, {"total": int(total) if total else None}

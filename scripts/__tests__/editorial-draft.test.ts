@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, mkdir, symlink, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
-import { admitEvidencePack, generateDraft, renderDraft, writeDraft, runCli } from '../draft-editorial.ts';
+import { admitEvidencePack, buildPrompt, generateDraft, renderDraft, validateModelOutput, writeDraft, runCli } from '../draft-editorial.ts';
 
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 const originalText = 'The authors report improved results on their benchmark. Further validation remains necessary.';
@@ -168,6 +168,86 @@ describe('strict model output is syntax/evidence binding, not semantic proof', (
     expect(draft.skipped).toEqual(skipped);
     expect(renderDraft(draft)).toContain('HTTP failure');
     expect(provider.call.mock.calls[0][0]).not.toContain('not shortlisted');
+  });
+});
+
+describe('deterministic claim-level editorial policy, not entailment', () => {
+  function fixture(text: string, quote: string, publisher = false, extra = '') {
+    const sourceText = quote + extra;
+    const row = evidence({ text: sourceText, sha256: hash(sourceText), ...(publisher ? {
+      source: 'codex-releases', evidence_type: 'publisher_release', coverage: 'release_body',
+      url: 'https://github.com/openai/codex/releases/tag/rust-v0.177.1',
+    } : {}) });
+    return { input: raw({ evidence: [row] }), output: response([{ group_id: 'g1', claims: [{ text, evidence_id: 'e1', quote }] }]) };
+  }
+  const rejected = [
+    ['author missing attribution', '该方法改善结果。', 'The authors report improved results.', false, ''],
+    ['author wrong attribution', '发行说明称结果改善。', 'The authors report improved results.', false, ''],
+    ['author attribution only later', '据摘要，作者报告结果改善。', 'The authors report improved results.', false, ''],
+    ['publisher missing attribution', '本次发布改善结果。', 'The release improves results.', true, ''],
+    ['publisher wrong attribution', '作者报告结果改善。', 'The release improves results.', true, ''],
+    ['publisher attribution only later', '据介绍，发布方称结果改善。', 'The release improves results.', true, ''],
+    ['numeric mismatch', '作者报告覆盖48项任务。', 'The authors evaluated 47 tasks.', false, ''],
+    ['number only elsewhere', '作者报告覆盖48项任务。', 'The authors evaluated 47 tasks.', false, ' Another study evaluated 48 tasks.'],
+    ['one unsupported numeric token', '作者报告覆盖47项任务，使用2种方法。', 'The authors evaluated 47 tasks.', false, ''],
+    ['percentage not bare number', '作者报告提升50%。', 'The authors report a score of 50.', false, ''],
+    ['bare number not percentage', '作者报告分数50。', 'The authors report a score of 50%.', false, ''],
+    ['fullwidth percentage not bare number', '作者报告提升50％。', 'The authors report a score of 50.', false, ''],
+    ['percentage mismatch', '作者报告提升51%。', 'The authors report a gain of 50%.', false, ''],
+    ['signed mismatch', '作者报告变化-2.5。', 'The authors report a change of +2.5.', false, ''],
+    ['substring number', '作者报告分数47。', 'The authors report a score of 147.', false, ''],
+    ['no unit conversion', '作者报告时长1000毫秒。', 'The authors report a time of 1 second.', false, ''],
+    ...['首个', '首款', '全球首', '业界首', '首次', '第一款', 'first-ever', 'FIRST-EVER'].map(term =>
+      [`priority ${term}`, `作者称这是${term}系统。`, `The authors call it a ${term} system.`, false, ''] as const),
+    ['publisher priority', '发布方称这是首款系统。', 'The publisher calls it a 首款 system.', true, ''],
+  ] as const;
+  it.each(rejected)('rejects %s after exactly one call, with no retry', async (_label, text, quote, publisher, extra) => {
+    const { input, output } = fixture(text, quote, publisher, extra);
+    const provider = fake(output);
+    await expect(generateDraft(input, { provider })).rejects.toThrow();
+    expect(provider.call).toHaveBeenCalledTimes(1);
+  });
+  const accepted = [
+    ['author attribution', '作者报告覆盖47项任务。', 'The authors evaluated 47 tasks.', false],
+    ['release attribution', '发行说明称结果改善。', 'The release improves results.', true],
+    ['publisher attribution', '发布方称结果改善。', 'The release improves results.', true],
+    ['publishing attribution', '出版方称结果改善。', 'The release improves results.', true],
+    ['comma thousands', '作者报告覆盖1000项任务。', 'The authors evaluated 1,000 tasks.', false],
+    ['comma thousands in claim', '作者报告覆盖1,000项任务。', 'The authors evaluated 1000 tasks.', false],
+    ['signed decimal', '作者报告变化-2.50。', 'The authors report a change of -2.5.', false],
+    ['positive sign', '作者报告变化+2.5。', 'The authors report a change of 2.50.', false],
+    ['decimal trailing zeros', '作者报告分数47.000。', 'The authors report a score of 47.', false],
+    ['percent trailing zeros and width', '作者报告提升50.0％。', 'The authors report a gain of 50%.', false],
+    ['percentage spacing', '作者报告提升50%。', 'The authors report a gain of 50 %.', false],
+    ['leading-dot decimal', '作者报告分数.5。', 'The authors report a score of 0.50.', false],
+    ['all numbers quoted', '作者报告47项任务，分数50％。', 'The authors evaluated 47 tasks with a score of 50%.', false],
+  ] as const;
+  it.each(accepted)('accepts %s but leaves semantic and counterevidence review pending', async (_label, text, quote, publisher) => {
+    const { input, output } = fixture(text, quote, publisher);
+    const provider = fake(output);
+    const draft = await generateDraft(input, { provider });
+    expect(provider.call).toHaveBeenCalledTimes(1);
+    expect(draft.groups[0].claims[0]).toMatchObject({ text, quote, support_status: 'needs_semantic_review' });
+    expect(draft.publishable).toBe(false);
+    expect(renderDraft(draft)).toContain('首次提交');
+    expect(draft.review_requirements).toContain('反证');
+    expect(validateModelOutput(output, admitEvidencePack(input))[0].claims[0].text).toBe(text);
+  });
+  it('explains attribution, priority omission, exact-quote numbers, limits and abstention in the original prompt', () => {
+    const prompt = buildPrompt(admitEvidencePack(raw()));
+    for (const term of ['作者', '发行说明', '发布方', '出版方', '首个', '首款', '全球首', '业界首', '首次', '第一款', 'first-ever',
+      '数字', 'quote', '百分', '千位', '小数', '单位换算', '科学计数法', '最多三条', 'claims=[]']) expect(prompt).toContain(term);
+  });
+  it('revalidates mutated claims before rendering or creating output directories', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'editorial-policy-test-'));
+    try {
+      const draft = await generateDraft(raw(), { provider: fake() });
+      draft.groups[0].claims[0].text = '作者称这是首次改善。';
+      expect(() => renderDraft(draft)).toThrow();
+      const output = path.join(root, '.audit-data', 'draft');
+      await expect(writeDraft(draft, output, root)).rejects.toThrow();
+      await expect(readFile(path.join(output, 'pending-draft.json'))).rejects.toThrow();
+    } finally { await rm(root, { recursive: true, force: true }); }
   });
 });
 
