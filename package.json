@@ -11,7 +11,9 @@
     "build": "tsx scripts/build-site.ts",
     "probe:deepseek": "tsx scripts/probe-deepseek.ts",
     "draft:editorial": "tsx scripts/draft-editorial.ts",
-    "review:facts": "tsx scripts/fact-review.ts"
+    "review:facts": "tsx scripts/fact-review.ts",
+    "review:publication": "tsx scripts/publication-gate.ts",
+    "check:publication": "tsx scripts/publication-gate.ts --mode check"
   },
   "dependencies": {
     "marked": "17.0.4",

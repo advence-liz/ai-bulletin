@@ -25,6 +25,13 @@ class WorkflowPaths(unittest.TestCase):
         self.assertLess(content.index('uses: actions/upload-artifact@v4'), content.index('Persist only validated public observation state'))
         self.assertIn("steps.exports.outcome == 'success'", content)
 
+    def test_both_ci_and_pages_explicitly_check_publication_before_build(self):
+        root = Path(__file__).resolve().parents[1]
+        for filename in ('verify.yml', 'pages.yml'):
+            content = (root / '.github/workflows' / filename).read_text()
+            self.assertIn('npm run check:publication', content)
+            self.assertLess(content.index('npm run check:publication'), content.index('npm run build'))
+
 
 if __name__ == '__main__':
     unittest.main()
