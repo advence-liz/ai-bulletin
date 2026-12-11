@@ -20,7 +20,13 @@ jobs:
       - run: python -m unittest discover -s tests
       - name: Scan public source snapshots without a model
         run: python daily_candidates.py --time-budget 180 --output "$RUNNER_TEMP/daily-candidates"
-      - name: Retain candidate metadata, not raw responses
+      - name: Build an unpublished editorial review queue
+        if: always()
+        run: >-
+          python editorial_triage.py
+          --input "$RUNNER_TEMP/daily-candidates/export/candidates.json"
+          --output "$RUNNER_TEMP/daily-candidates/export"
+      - name: Retain candidate metadata and editorial queue, not raw responses
         if: always()
         uses: actions/upload-artifact@v4
         with:
