@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsx scripts/build-site.ts",
     "probe:deepseek": "tsx scripts/probe-deepseek.ts",
-    "draft:editorial": "tsx scripts/draft-editorial.ts"
+    "draft:editorial": "tsx scripts/draft-editorial.ts",
+    "review:facts": "tsx scripts/fact-review.ts"
   },
   "dependencies": {
     "marked": "17.0.4",

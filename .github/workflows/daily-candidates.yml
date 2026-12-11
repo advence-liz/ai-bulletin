@@ -8,8 +8,12 @@ on:
         description: Generate an unpublished draft (requires an existing DeepSeek repository secret)
         type: boolean
         default: false
+      refresh:
+        description: Explicitly re-fetch an already observed closed window
+        type: boolean
+        default: false
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: daily-candidates
   cancel-in-progress: false
@@ -24,36 +28,53 @@ jobs:
           python-version: '3.12'
       - run: 'python -m pip install --only-binary=:all: -r requirements-editorial.txt'
       - run: python -m unittest discover -s tests
-      - name: Scan public source snapshots without a model
-        run: python daily_candidates.py --time-budget 180 --output .audit-data/daily-candidates
+      - name: Observe bounded closed windows without a model
+        id: scan
+        env:
+          REFRESH: ${{ inputs.refresh || false }}
+        run: |
+          args=()
+          if [ "$REFRESH" = true ]; then args+=(--refresh); fi
+          python collection_recovery.py --time-budget 180 --output .audit-data/daily-candidates "${args[@]}"
       - name: Build an unpublished editorial review queue
-        if: always()
+        id: queue
+        if: always() && steps.scan.outputs.has_work == 'true'
         run: >-
           python editorial_triage.py
           --input .audit-data/daily-candidates/export/candidates.json
           --output .audit-data/daily-candidates/export
       - name: Freeze pinned original evidence without a model
-        if: always()
+        id: evidence
+        if: always() && steps.scan.outputs.has_work == 'true'
         run: >-
           python editorial_evidence.py
           --input .audit-data/daily-candidates/export/editorial-decisions.json
           --output .audit-data/daily-candidates
           --time-budget 120
       - uses: actions/setup-node@v4
-        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft
+        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft && steps.scan.outputs.has_work == 'true'
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts
-        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft
+        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft && steps.scan.outputs.has_work == 'true'
       - name: Generate an explicitly requested unpublished draft
-        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft
+        id: draft
+        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft && steps.scan.outputs.has_work == 'true'
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: >-
           npm run draft:editorial --
           --input .audit-data/daily-candidates/export/evidence-pack.json
           --output .audit-data/daily-candidates/export
-      - name: Retain review exports, never raw responses or credentials
+      - name: Build source-support review packet with zero extra model calls
+        if: steps.draft.outcome == 'success'
+        run: >-
+          npm run review:facts --
+          --input .audit-data/daily-candidates/export/pending-draft.json
+          --output .audit-data/daily-candidates/export
+          --mode rules
+      - name: Retain review exports, never raw responses or private cost ledger
+        id: exports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -61,3 +82,18 @@ jobs:
           path: .audit-data/daily-candidates/export/
           if-no-files-found: error
           retention-days: 30
+      - name: Persist only validated public observation state on main
+        if: >-
+          always() && github.ref == 'refs/heads/main' &&
+          steps.scan.outcome == 'success' && steps.queue.outcome == 'success' &&
+          steps.evidence.outcome == 'success' && steps.exports.outcome == 'success'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .audit-data/daily-candidates/export/collection-state.proposed.json state/collection.json
+          git add -- state/collection.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='github-actions[bot]@users.noreply.github.com' \
+            commit -m 'chore: record closed-window observations' \
+            -m 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'
+          git push origin HEAD:refs/heads/main

@@ -92,7 +92,7 @@ python3.12 daily_candidates.py
 
 arXiv 候选保留 RSS 原始 guid、`announce_type`、作品 ID、显式版本、原始公告日期和日期口径。`new`、`cross`、`replace`、`replace-cross` 是来源公告类型，不直接评定新颖性或实质增量；没有版本不推定 v1，guid 与 URL 冲突时保留原值、标记待核，不选择其中一方猜版本。尚未获取首版提交时间、版本提交时间或正文变化证据。
 
-`.github/workflows/daily-candidates.yml` 配置每天 01:17 UTC（北京时间 09:17）及手动触发，只有仓库读取权限；默认只采集、建队列和冻结证据，不调用模型。导出保存为 30 天 Actions artifact，不上传原始响应、不提交新闻。Actions 定时执行可能延迟，30 天产物保留也不是永久归档。
+`.github/workflows/daily-candidates.yml` 配置每天 01:17 UTC（北京时间 09:17）及手动触发；默认只采集、建队列和冻结证据，不调用模型。作业有仓库内容写权限，但仅在 `main` 且采集／队列／取证全部成功、artifact 上传成功后提交 `state/collection.json`，不提交新闻。导出保存为 30 天 Actions artifact，不上传原始响应或私有费用账本。Actions 定时执行可能延迟，30 天产物保留也不是永久归档。
 
 **范围限制：** 当前 feed 快照不是历史归档；Codex 只看最新 5 条，预发布可能挤占窗口；arXiv 时间是公告而非首次提交；Simon 全站内容需要另做 AI 相关性筛选。候选数量不是新闻量、召回率或可信度。后续再接原文核验、事件归并、编辑质量闸门与草稿评审；DeepSeek 密钥未上传 GitHub。
 
@@ -117,7 +117,7 @@ arXiv RSS／Atom 的作者摘要贯穿候选和队列，最多 12,000 字符，�
 - 历史日报中的 Markdown 链接曾引用的目的地址转 `previously_cited_needs_update_check`，不当新故事入短名单；支持平衡括号、转义、可选标题、尖括号及参考式链接，不把代码内示例链接当引用。曾引用不证明正文未变化，未引用的新版本仍可待核；资格只由未引用材料及对应来源自己的标题／已取得 arXiv 摘要建立，旧材料或其他来源的标题不能替新条目提供资格。
 - 短名单状态固定为 `needs_original_review`，全局及每组 `publishable=false`。没有自动摘要、原文事实验证或自动发布。
 
-输出 `editorial-shortlist.md` 和 `editorial-decisions.json`，保留候选采集批次、生成时间、来源响应 hash、原始时间字段、版本／公告身份与发行正文 hash；这些只是溯源元数据，不是事实验证。空来源或未提供全部配置来源时 `collection_ok=false`，缺失来源明确展示，不冒充零更新。每日工作流在采集后执行，来源失败时仍保留其他材料及失败状态。默认上传四份候选／队列产物和 `evidence-pack.json`，不上传原始响应；显式生成时另保留两份待审草稿。跨源语义归并、自动事实支持判断与自动发布尚未实现。
+输出 `editorial-shortlist.md` 和 `editorial-decisions.json`，保留候选采集批次、生成时间、来源响应 hash、原始时间字段、版本／公告身份与发行正文 hash；这些只是溯源元数据，不是事实验证。空来源或未提供全部配置来源时 `collection_ok=false`，缺失来源明确展示，不冒充零更新。每日工作流在采集后执行，来源失败时仍保留其他材料及失败状态。默认上传候选／队列、原证据及恢复计划／状态建议，不上传原始响应；显式生成时另保留待审草稿及零模型审核包。跨源语义归并、独立事实认证与自动发布尚未实现。
 
 ## 原始证据先冻结，再生成不可发布的草稿
 
@@ -136,11 +136,46 @@ npm run draft:editorial -- --input .audit-data/editorial-evidence/export/evidenc
 
 **这些检查不是语义支持或事实真实性证明。** 所有草稿及分组固定 `publishable=false`，所有主张固定 `needs_semantic_review`。逐条复核归因、数字／单位、条件、复合句的每个分句和重要反证，不能因为引文存在就判真；数字的主体、条件、分母、比较关系和重要反证仍须人工核查。输出只允许 `.audit-data/` 下的 `pending-draft.json` 和 `pending-draft.md`，不写 `issues/` 或 `dist/`。文件逐个原子替换、写入互斥，不是整个产物包的原子事务；中断遗留锁需先检查再处理。
 
-每日工作流默认无模型。手动勾选 `generate_draft` 才尝试生成，须已有仓库 DeepSeek secret；本地密钥没有上传。未配置时显式生成失败，不冒充已生成。不提交候选／草稿，不触发草稿 Pages 发布。长期状态、闭合窗口补采与自动发布恢复仍是后续能力。
+每日工作流默认无模型。手动勾选 `generate_draft` 才尝试生成，须已有仓库 DeepSeek secret；本地密钥没有上传。未配置时显式生成失败，不冒充已生成。不提交候选／草稿，不触发草稿 Pages 发布。闭合窗口观测状态现在可持续保存；历史归档完整恢复与自动发布恢复尚未实现。
 
 2026-12-11 本地真实链路：409 条候选 → 408 组 → 2 组短名单 → 2 份固定版本作者摘要 → 一次 DeepSeek 请求生成 6 条待审主张。结构和精确引文检查通过；初步逐条阅读不能替代独立实验、优先性核查或正式发布审核。该记录不代表长期选题收益或可靠率。
 
 [本轮质量验证](docs/editorial-quality-2026-12-11.md) 记录同池对照、旧草稿政策回放与真实新草稿，明确不将规则通过率写成事实准确率或读者价值提升。
+
+## 原源审核保留人工复核，默认不花模型调用
+
+```sh
+npm run review:facts -- --input .audit-data/editorial-draft/pending-draft.json --mode rules
+# 可选：显式请求一次 DeepSeek 原源支持性初审；需要已有进程密钥。
+npm run review:facts -- --input .audit-data/editorial-draft/pending-draft.json --mode model
+```
+
+| 路径 | 输出与边界 |
+|---|---|
+| 默认 `rules` | 零模型调用；每条 `unresolved`，附分句、数字、条件、归因及反证核查问题 |
+| 可选 `model` | `source_supported / partial_support / source_contradicted / unresolved`；仍须人工复核 |
+| `--decisions <JSON>` | 用报告的 `claim_id` 作键，值含 `verdict`、`reason`、可选 `quote`；记录是操作方自述，不认证身份或现实真伪 |
+
+模型引文必须在冻结原源中精确连续出现，JSON 重复键、未知主张、未知认证字段和虚构引文直接拒绝。报告与所有主张不提供独立证实，固定 `publishable=false`，不写入 `issues/` 或 Pages；`source_supported` 只表示所给材料支持该陈述。`--output` 仅允许 `.audit-data/` 内真实目录，文件逐个原子替换、写入互斥，不是整个报告包的原子事务；遗留锁需要先核查，不自动抢锁。
+
+**成本闸门先于请求。** 每次至多一次请求、最多 6 条新增／变化主张、提示最多 24,000 字符、输出 `max_tokens=2500`，90 秒请求超时、无 SDK 自动重试。按主张及冻结证据指纹复用，生成时间变化不重审；本地 UTC 每日默认最多 2 次尝试，失败／未完成尝试也占预算。私有账本最多 200 条／1 MiB；同主张失败或中断后不自动重试。实际 token 用量（若服务返回且一致）留在 `.audit-data/fact-cache/`，金额未计算，不把未知费用写成零。
+
+该账本**不是跨设备共享配额或 DeepSeek 账户总预算**；清空／更换账本也不代表账单归零。现有草稿生成不在这份事实初审账本内，也不能追溯其历史费用。默认每日任务没有付费调用；显式生成草稿后，只追加 `rules` 审核包，不加第二次模型请求。参考 [DeepSeek 请求／用量契约](https://api-docs.deepseek.com/api/create-chat-completion) 与 [价格说明](https://api-docs.deepseek.com/quick_start/pricing/)，实际金额以账户账单为准。
+
+## 闭合窗口可续跑，但过期历史仍需归档核查
+
+```sh
+python3.12 collection_recovery.py
+# 同一已完成窗口默认零网络／模型调用；--refresh 才显式重新抓快照。
+```
+
+以**北京时间已结束的自然日**为窗口，UTC 表示边界为 16:00。首次空基线仅观察最近一个已结束日；断档只抓一次有界当前快照，默认回看最多 3 天、可设 1–7 天，四源共享最多 180 秒。更老和快照无法证明完整的历史间隔保持 `needs_archive_review`，不将快照成功解释为归档全量恢复、`covered_until` 或召回率。
+
+`observed_until` 表示成功处理的快照窗口边界。公共状态只含固定来源、时间、水位、响应 hash、批次 ID 和待核缺口，不含标题、正文、错误、密钥、个人偏好或费用。CLI 只导出 `collection-state.proposed.json`；工作流串行化且仅在 `main` 的三个前置阶段和 artifact 上传成功后快进写回状态。显式可选草稿失败不撤销已保留的采集证据，也不自动重试模型。失败保留旧水位，远端 main 并发变化时 push 拒绝，不强推。由 GitHub token 写回的状态提交不递归触发普通 push 工作流，也不代表发布新闻。
+
+本地控制器和各输出写入均快速拒绝同目录并发；不要并行运行同目录的独立采集／队列／证据阶段。跳过窗口时只看本轮 `recovery-plan.json`；本地旧候选文件仍可能存在，不能冒充新产物。失败期间的 artifact 只保留 30 天，公共水位不替代永久原文归档。
+
+[事实审核与恢复验证](docs/fact-review-recovery.md) 区分离线测试、真实 CLI 与尚未验证的长期可靠性；不把模型判定或规则通过率当成事实准确率。
 
 ## 测试可离线复现
 
