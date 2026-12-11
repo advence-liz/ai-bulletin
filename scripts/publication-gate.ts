@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { auditDirectory, atomicFile, escapeMarkdown, readPack, strictJson, validateDraft, type Draft } from './draft-editorial.ts';
 import { claimPackets } from './fact-review.ts';
+import { renderReviewWorkspace } from './review-workspace.ts';
 
 const POLICY = 'operator-publication-gate-v1';
 const CLAIM_CHECKS = ['source_support', 'attribution', 'numbers_conditions', 'time_version', 'counterevidence'] as const;
@@ -86,11 +87,56 @@ export function preparePublication(draft: Draft, date: string, title: string): {
     decision:'pending',reviewed_at:null,checks:{final_text:false,scope_and_omissions:false},
     claims:packets.map(packet=>({claim_id:packet.claim_id,decision:'pending',reason:'',checks:Object.fromEntries(CLAIM_CHECKS.map(key=>[key,false])) as Checks}))}};
 }
-export function stagePublication(draft: Draft, input: unknown): PublicationBundle {
+function validateReview(input: unknown): asserts input is PublicationReview {
   const review=object(input);
   exact(review,['schema_version','policy','issue_date','title','draft_sha256','content_sha256','decision','reviewed_at','checks','claims']);
-  if (review.schema_version !== 1 || review.policy !== POLICY || review.decision !== 'approve') throw new Error('Explicit final editorial approval required');
-  issueDate(review.issue_date);titleText(review.title);timestamp(review.reviewed_at);digest(review.draft_sha256);digest(review.content_sha256);
+  const decision=(value: unknown) => typeof value === 'string' && ['pending','approve','revise','reject'].includes(value);
+  const checks=(value: unknown,names: readonly string[]) => {
+    const row=object(value);exact(row,[...names]);
+    if (names.some(key=>typeof row[key] !== 'boolean')) throw new Error('Review checks must be boolean');
+  };
+  if (review.schema_version !== 1 || review.policy !== POLICY || !decision(review.decision)) throw new Error('Invalid review policy/decision');
+  issueDate(review.issue_date);titleText(review.title);digest(review.draft_sha256);digest(review.content_sha256);
+  if (review.reviewed_at !== null) timestamp(review.reviewed_at);
+  checks(review.checks,FINAL_CHECKS);
+  if (!Array.isArray(review.claims) || review.claims.length > 18) throw new Error('Invalid review claim list');
+  const ids=new Set<string>();
+  for (const item of review.claims) {
+    const row=object(item);exact(row,['claim_id','decision','reason','checks']);digest(row.claim_id);
+    if (ids.has(row.claim_id) || !decision(row.decision) || typeof row.reason !== 'string' || row.reason.length > 1000 ||
+        /[\u0000-\u001f\u007f]/u.test(row.reason)) throw new Error('Invalid/duplicate claim review');
+    ids.add(row.claim_id);checks(row.checks,CLAIM_CHECKS);
+  }
+}
+export function inspectPublication(draft: Draft, input: unknown) {
+  validateReview(input);
+  const prepared=preparePublication(draft,input.issue_date,input.title),current=new Set(prepared.review.claims.map(row=>row.claim_id));
+  const recorded=new Set(input.claims.map(row=>row.claim_id));
+  const missing_claim_ids=[...current].filter(id=>!recorded.has(id)),retired_claim_ids=[...recorded].filter(id=>!current.has(id));
+  const binding_current=prepared.review.draft_sha256===input.draft_sha256 && prepared.review.content_sha256===input.content_sha256;
+  const blocking_claim_ids=[...new Set([...missing_claim_ids,...input.claims.filter(row=>row.decision!=='approve' ||
+    !row.reason.trim() || CLAIM_CHECKS.some(key=>!row.checks[key]) || !current.has(row.claim_id)).map(row=>row.claim_id)])];
+  const global_blockers=[];
+  if (!binding_current) global_blockers.push('draft_or_final_text_changed');
+  if (input.decision!=='approve') global_blockers.push('final_decision_not_approve');
+  if (FINAL_CHECKS.some(key=>!input.checks[key])) global_blockers.push('final_checks_incomplete');
+  if (!input.reviewed_at) global_blockers.push('review_time_missing');
+  if (missing_claim_ids.length || retired_claim_ids.length) global_blockers.push('claim_set_changed');
+  const ready_to_stage=!blocking_claim_ids.length && !global_blockers.length;
+  // Share the authoritative release validator; inspection itself never grants or writes approval.
+  if (ready_to_stage) stagePublication(draft,input);
+  const state=!binding_current ? 'stale' : input.decision==='reject' || input.claims.some(row=>row.decision==='reject') ? 'rejected' :
+    input.decision==='revise' || input.claims.some(row=>row.decision==='revise') ? 'changes_requested' : ready_to_stage ? 'ready_to_stage' : 'pending';
+  return {state,ready_to_stage,binding_current,current_claims:current.size,
+    counts:Object.fromEntries(['pending','approve','revise','reject'].map(status=>[status,input.claims.filter(row=>row.decision===status).length])),
+    global_blockers,blocking_claim_ids,missing_claim_ids,retired_claim_ids,
+    scope:'Diagnostic only; not permission to publish, authenticated identity or factual certification; zero model calls'};
+}
+export function stagePublication(draft: Draft, input: unknown): PublicationBundle {
+  validateReview(input);
+  const review=input;
+  if (review.decision !== 'approve') throw new Error('Explicit final editorial approval required');
+  timestamp(review.reviewed_at);
   const prepared=preparePublication(draft,review.issue_date,review.title);
   if (prepared.review.draft_sha256 !== review.draft_sha256 || prepared.review.content_sha256 !== review.content_sha256) throw new Error('Stale approval hash: draft/evidence or final text changed');
   approvedChecks(review.checks,FINAL_CHECKS);
@@ -160,7 +206,22 @@ export function checkIssues(root=process.cwd()): {date: string; markdown: string
 async function lockedWrite(output: string, root: string, files: Record<string,string>): Promise<void> {
   const directory=await auditDirectory(output,root),lock=path.join(directory,'.publication.lock');
   try {await mkdir(lock);} catch {throw new Error('Publication output lock held; operator inspection required');}
-  try {for (const [name,content] of Object.entries(files)) await atomicFile(path.join(directory,name),content);}
+  try {
+    const missing: [string,string][]=[];
+    // Preflight the whole bundle before writing anything; never erase operator work or older approved revisions.
+    for (const [name,content] of Object.entries(files)) {
+      const filename=path.join(directory,name);
+      try {
+        const stat=lstatSync(filename);
+        if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 2*1024*1024) throw new Error('Invalid existing review/output file');
+        if (!readFileSync(filename).equals(Buffer.from(content,'utf8'))) throw new Error('Refuse to overwrite existing review/output; use a fresh directory for revisions');
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        missing.push([filename,content]);
+      }
+    }
+    for (const [filename,content] of missing) await atomicFile(filename,content);
+  }
   finally {await rm(lock,{recursive:true,force:true});}
 }
 export async function writePublication(bundle: PublicationBundle, output='.audit-data/publication', root=process.cwd()): Promise<void> {
@@ -177,13 +238,18 @@ export async function runPublicationCli(argv: string[], root=process.cwd()): Pro
     if (Object.keys(args).length !== 1) throw new Error('Check mode takes no input/output flags');
     console.log(`Publication gate: ${checkIssues(root).length} issue(s) validated; zero model calls`);return;
   }
-  if (!['prepare','stage'].includes(args['--mode']) || !args['--input']) throw new Error('mode prepare|stage|check required');
+  if (!['prepare','stage','inspect'].includes(args['--mode']) || !args['--input']) throw new Error('mode prepare|stage|inspect|check required');
   const draft=strictJson(await readPack(args['--input'])) as Draft;
+  if (args['--mode']==='inspect') {
+    if (!args['--review'] || args['--date'] || args['--title'] || args['--output']) throw new Error('Inspect requires input/review only; it writes nothing');
+    console.log(JSON.stringify(inspectPublication(draft,strictJson(await readPack(args['--review']))),null,2));return;
+  }
   const output=args['--output'] ?? '.audit-data/publication';
   if (args['--mode'] === 'prepare') {
     if (!args['--date'] || !args['--title'] || args['--review']) throw new Error('Prepare requires date/title; no review');
     const prepared=preparePublication(draft,args['--date'],args['--title']);
-    await lockedWrite(output,root,{'publication-preview.md':'**待审核预览，不可发布；以下正文须整篇另行批准。**\n\n'+prepared.markdown,'publication-review.json':JSON.stringify(prepared.review,null,2)+'\n'});
+    await lockedWrite(output,root,{'publication-preview.md':'**待审核预览，不可发布；以下正文须整篇另行批准。**\n\n'+prepared.markdown,'publication-review.json':JSON.stringify(prepared.review,null,2)+'\n',
+      'publication-workspace.md':renderReviewWorkspace(draft,prepared.review)});
     console.log('Pending publication review prepared; no issue written; zero model calls');
   } else {
     if (!args['--review'] || args['--date'] || args['--title']) throw new Error('Stage requires review; date/title come from hash-bound approval');
