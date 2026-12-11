@@ -51,6 +51,30 @@ GitHub 窗口内唯一正式版本被当前订阅覆盖。arXiv 窗口有 202 �
 
 限制：目前只有两个适配器；不自动补写归档条目为“订阅见过”；尚无连续可靠率、全行业覆盖或内容可信度自动判定。后续应保留连续已见历史，用闭合窗口反复对账，并核查许可、范围漂移和维护成本。arXiv 重复查询尚未实现跨运行缓存，遵循其使用建议，同一天不要反复执行相同查询。
 
+## 阅读版复用 agents-radar，不再另写静态框架
+
+已复用 [agents-radar](https://github.com/duanyytop/agents-radar) commit `c847fc58f14a09023218648cd7a1d5acdd5f8324` 的 DeepSeek provider、静态阅读器、manifest/RSS 生成器与 43 个测试。代码位于 `vendor/agents-radar/`，保留上游 MIT 许可与来源记录；目前是最小模块复用，不是全量迁移，也尚未启用上游全部采集栏目。
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run typecheck
+npm run build
+python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
+```
+
+浏览器打开 `http://127.0.0.1:8765` 可阅读现有小报；原文仍由 `issues/` 维护，构建映射到上游归档格式。本站 RSS 地址可用进程变量 `SITE_URL` 配置。默认地址只是待部署配置，不代表 Pages 已上线。
+
+DeepSeek 最小真实测试：环境已有 `DEEPSEEK_API_KEY` 时运行 `npm run probe:deepseek`，调用复用 provider 处理一条公开发行正文；使用 `deepseek-flash`，不保存密钥，有调用超时且无自动重试。结果仅写入忽略的数据目录；结构、来源 ID、中文校验不替代事实核验。
+
+本地验证：47 个 Node 测试、类型检查、静态构建通过；真实 provider 调用成功；浏览器正文、主题切换及搜索输入已操作并截图。测试依赖升级到已修复版本，安装审计为 0 个已知漏洞。CI 只验证并上传静态产物，不调用模型、不自动采集、不部署 Pages。
+
+### 上游改动保持小而可追踪
+
+- DeepSeek 默认模型修正为已实测的名称，调用参数适配，添加超时及完整输出检查。
+- manifest 新增单期小报类型，站点地址改为配置；阅读器移除上游社群链接，改本站名称，固定 CDN 版本并容忍浏览器存储不可用。
+- 后续仍需接入其采集／调度模块，并补跨源事件去重、失败重试状态与内容质量检查；现有 Python 归档对账作为独立验证工具保留。
+
 ## 测试可离线复现
 
 ```sh

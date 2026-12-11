@@ -1,0 +1,24 @@
+{
+  "name": "ai-bulletin",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build": "tsx scripts/build-site.ts",
+    "probe:deepseek": "tsx scripts/probe-deepseek.ts"
+  },
+  "dependencies": {
+    "marked": "17.0.4",
+    "openai": "6.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "25.3.5",
+    "tsx": "4.23.15",
+    "typescript": "5.7.3",
+    "vitest": "4.1.12"
+  }
+}
