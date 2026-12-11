@@ -3,7 +3,7 @@
  *
  * Env vars:
  *   DEEPSEEK_API_KEY  - API key
- *   DEEPSEEK_MODEL    - model name (default: deepseek-v4-flash)
+ *   DEEPSEEK_MODEL    - model name (default: deepseek-flash)
  */
 
 import { OpenAICompatibleProvider } from "./openai-compatible.ts";

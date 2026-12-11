@@ -19,6 +19,51 @@ SOURCES = {
     "codex-releases": ("https://api.github.com/repos/openai/codex/releases?per_page=5", "REST published_at"),
 }
 HOSTS = {urllib.parse.urlsplit(url).hostname for url, _ in SOURCES.values()}
+# Additive metadata contract; do not copy arbitrary source bodies into public artifacts.
+METADATA_FIELDS = ("source_id", "published_raw", "updated", "date_basis", "announce_type", "work_id",
+                   "version", "version_id", "metadata_warnings", "evidence_type", "body_sha256")
+ARXIV_ID = r"(?:\d{4}\.\d{4,5}|[A-Za-z][A-Za-z0-9.-]*/\d{7})"
+ANNOUNCEMENTS = {"new", "cross", "replace", "replace-cross"}
+
+
+def paper_metadata(row):
+    """Identify explicit arXiv work/version only. Announcement is not a submission date."""
+    p = urllib.parse.urlsplit(row["url"])
+    match = re.fullmatch(r"/(?:abs|pdf)/(" + ARXIV_ID + r")(?:v([1-9]\d*))?(?:\.pdf)?", p.path)
+    if p.hostname not in {"arxiv.org", "export.arxiv.org"} or not match:
+        return {}
+    work, version = match.group(1), match.group(2)
+    guid = re.fullmatch(r"oai:arXiv.org:(" + ARXIV_ID + r")(?:v([1-9]\d*))?", row.get("source_id") or "")
+    warnings = []
+    if guid:
+        if guid.group(1) != work or (version and guid.group(2) and version != guid.group(2)):
+            warnings.append("arxiv_guid_url_identity_mismatch")
+            version = None
+        else:
+            version = version or guid.group(2)
+    kind = row.get("announce_type")
+    if kind and kind not in ANNOUNCEMENTS:
+        warnings.append("unknown_arxiv_announcement_type")
+    return {"work_id": work, "version": int(version) if version else None,
+            "version_id": f"{work}v{version}" if version else None, "metadata_warnings": warnings}
+
+
+def metadata_lines(row):
+    lines = []
+    if row.get("source_id"):
+        lines.append(f"来源 ID：{text(row['source_id'])}")
+    if row.get("work_id"):
+        lines.append(f"作品／版本：{text(row.get('version_id') or row['work_id'])}；版本未知不推定为 v1")
+    if row.get("announce_type"):
+        kind = row["announce_type"]
+        meaning = {"new": "新稿公告；首次提交时间未核", "cross": "跨分类公告；首次提交时间未核",
+                   "replace": "修订公告；实质增量未核", "replace-cross": "跨分类修订公告；实质增量未核"}
+        lines.append(f"公告类型：{text(kind)}（{meaning.get(kind, '未知类型，不推定新稿')}）")
+    if row.get("date_basis"):
+        lines.append(f"日期口径：{text(row['date_basis'])}；原始日期：{text(row.get('published_raw') or '未知')}")
+    if row.get("metadata_warnings"):
+        lines.append(f"元数据待核：{text(', '.join(row['metadata_warnings']))}")
+    return lines
 
 
 def allowed(url):
@@ -68,11 +113,17 @@ def feed_result(rows, start, end, basis):
         if published is None:
             unknown += 1
             continue
-        if not selected(published, start, end) or row["id"] in seen:
+        # Work identity is for later grouping, not for dropping version/announcement records.
+        record_key = (row["id"], row.get("source_id"), row.get("announce_type"), row["url"])
+        if not selected(published, start, end) or record_key in seen:
             continue
-        seen.add(row["id"])
-        items.append({"id": row["id"], "url": row["url"], "title": row.get("title", ""),
-                      "published": published, "updated": row.get("updated"), "evidence_type": "source_metadata"})
+        seen.add(record_key)
+        item = {"id": row["id"], "url": row["url"], "title": row.get("title", ""),
+                "published": published, "published_raw": row.get("published"), "updated": row.get("updated"),
+                "source_id": row.get("source_id"), "announce_type": row.get("announce_type"),
+                "date_basis": basis, "evidence_type": "source_metadata"}
+        item.update(paper_metadata(row))
+        items.append(item)
     return {"status": "ok", "archive_complete": False, "scope": "current snapshot; no historical recall claim",
             "date_basis": basis, "fetched": len(rows), "unknown_date": unknown, "unsafe_link": unsafe,
             "items": sorted(items, key=lambda item: (item["published"], item["id"]), reverse=True)}
@@ -116,7 +167,8 @@ def render(report):
                   f"日期口径：{text(result['date_basis'])}", f"范围：{text(result.get('scope', 'current snapshot'))}", ""]
         for row in result["items"]:
             # Keep untrusted URLs as escaped code, not executable Markdown links.
-            lines += [f"- {text(row['title'])} — {text(row['published'])}", f"  来源：`{row['url'].replace('`', '%60')}`"]
+            lines += [f"- {text(row['title'])} — {text(row['published'])}", f"  来源：`{row['url'].replace('`', '%60')}`",
+                      *[f"  - {line}" for line in metadata_lines(row)]]
         lines.append("")
     return "\n".join(lines)
 
@@ -140,9 +192,11 @@ def run(args):
                   "start": args.start, "end": args.end, "published": False, "sources": {}}
         for name, (url, basis) in SOURCES.items():
             try:
-                data, _ = fetch.get(url)
+                data, meta = fetch.get(url)
                 result = release_result(json.loads(data), args.start, args.end) if name == "codex-releases" else feed_result(
                     parse_feed(data)[0], args.start, args.end, basis)
+                result["request"] = {key: meta[key] for key in
+                                     ("url", "final_url", "status", "started_at", "bytes", "sha256") if key in meta}
                 report["sources"][name] = result
             except Exception as exc:
                 report["sources"][name] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}

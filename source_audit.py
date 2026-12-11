@@ -123,6 +123,7 @@ def parse_feed(data):
                 "title": e.findtext(prefix + "title", ""),
                 "published": e.findtext(prefix + "published") if is_atom else e.findtext("pubDate"),
                 "updated": e.findtext(prefix + "updated") if is_atom else None,
+                "announce_type": e.findtext("{http://arxiv.org/schemas/atom}announce_type"),
             }
         )
     ns = "{http://a9.com/-/spec/opensearch/1.1/}"

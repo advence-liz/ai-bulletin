@@ -9,7 +9,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsx scripts/build-site.ts",
-    "probe:deepseek": "tsx scripts/probe-deepseek.ts"
+    "probe:deepseek": "tsx scripts/probe-deepseek.ts",
+    "draft:editorial": "tsx scripts/draft-editorial.ts"
   },
   "dependencies": {
     "marked": "17.0.4",
