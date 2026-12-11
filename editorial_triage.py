@@ -10,13 +10,16 @@ from pathlib import Path
 from markdown_it import MarkdownIt
 
 from daily_candidates import ARXIV_ID, METADATA_FIELDS, SOURCES, metadata_lines, safe_link, text
-from source_audit import lock, moment, save_json
+from source_audit import ABSTRACT_LIMIT, lock, moment, save_json
 
-POLICY = "metadata-review-queue-v1"
+POLICY = "contextual-review-queue-v2"
 KNOWN = {"openai-news", "simon-willison", "arxiv-cs-ai", "codex-releases"}
 AI = re.compile(r"\b(?:ai|agents?|agentic|llms?|gpt\w*|claude|gemini|codex|multimodal|reasoning)\b|language models?|人工智能|大模型", re.I)
-PRACTICAL = re.compile(r"\b(?:coding|programming|software|speech|transcription|memory|inference)\b|language models?", re.I)
+PRACTICAL = re.compile(r"\b(?:coding|programming|software|speech|transcription|memory|inference)\b", re.I)
+DIRECT_TASK = re.compile(r"\b(?:coding agents?|code generation|program synthesis|software engineering|speech recognition|speech transcription)\b", re.I)
 APPLICATION = re.compile(r"\b(?:speech|transcription|audio|voice|image|video)\b", re.I)
+RESEARCH_TOPIC = re.compile(r"\b(?:world models?|deep learning|reinforcement learning|neural networks?)\b", re.I)
+MEASUREMENT = re.compile(r"\b(?:benchmark\w*|evaluat\w*|experiment\w*|dataset\w*)\b", re.I)
 CAPS = {"coding": 1, "research": 2, "commentary": 1, "industry": 2, "application": 2}
 CHECKS = {
     "coding": ["读取本组每个发行正文，区分基础版本功能与补丁修复", "确认客户端、可用范围与结果导向回归项"],
@@ -55,9 +58,29 @@ def assess(sources, items):
         if not baseline:
             return "coding", 0, ["只有补丁版本号，未读取发行正文，无法判断功能或重要修复；保留待补语境"]
         return "coding", 6, ["Codex 基础发行进入 Coding 核验队列；版本号本身不证明功能增量"]
-    title = titles["arxiv-cs-ai"]
-    if "arxiv-cs-ai" in sources and AI.search(title):
-        return "research", 2 + int(bool(PRACTICAL.search(title))), ["研究标题出现 AI 主题线索；只决定阅读队列，不评定创新、效果或实用价值"]
+    research = []
+    for row in items:
+        if row["source"] != "arxiv-cs-ai":
+            continue
+        abstract = row.get("abstract", "") if row.get("abstract_status") == "available" else ""
+        context = row["title"] + " " + abstract
+        if AI.search(context) or RESEARCH_TOPIC.search(context):
+            measured = bool(MEASUREMENT.search(context))
+            practical = bool(PRACTICAL.search(context))
+            direct = bool(DIRECT_TASK.search(context))
+            research.append((2 + int(practical) + int(measured) + int(direct), practical, measured, direct, bool(abstract)))
+    if research:
+        priority, practical, measured, direct, abstract_used = max(research)
+        reasons = ["研究标题/同源摘要出现 AI 主题线索；阅读优先级不是创新、效果或实用价值评分"]
+        if abstract_used:
+            reasons.append("使用作者摘要语境，不由其他来源或历史材料提供资格")
+        if practical:
+            reasons.append("含 Coding、推理、记忆或语音等工作流线索；具体适用性未核")
+        if direct:
+            reasons.append("明确描述编码、软件或语音任务，优先阅读工作流原文；不以泛称 language model 自动加分")
+        if measured:
+            reasons.append("含评测、基准或数据集线索，优先查任务与分母；不证明实验有效或可复现")
+        return "research", priority, reasons
     title = titles["openai-news"]
     if "openai-news" in sources and AI.search(title):
         category = "application" if APPLICATION.search(title) else "industry"
@@ -78,8 +101,12 @@ def validate_metadata(row):
             valid = isinstance(value, list) and all(isinstance(warning, str) for warning in value)
         else:
             valid = isinstance(value, str)
-        if not valid:
+        if not valid or (field == "abstract" and len(value) > ABSTRACT_LIMIT) or (
+                field == "abstract_status" and value not in {"available", "missing", "oversized"}):
             raise ValueError(f"Invalid candidate metadata field: {field}")
+    if row.get("abstract_status") == "available" and (
+            not isinstance(row.get("abstract"), str) or not row["abstract"].strip()):
+        raise ValueError("Available abstract must be a nonempty string")
 
 
 def triage(report, published_urls=None):

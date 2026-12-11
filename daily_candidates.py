@@ -21,7 +21,8 @@ SOURCES = {
 HOSTS = {urllib.parse.urlsplit(url).hostname for url, _ in SOURCES.values()}
 # Additive metadata contract; do not copy arbitrary source bodies into public artifacts.
 METADATA_FIELDS = ("source_id", "published_raw", "updated", "date_basis", "announce_type", "work_id",
-                   "version", "version_id", "metadata_warnings", "evidence_type", "body_sha256")
+                   "version", "version_id", "metadata_warnings", "evidence_type", "body_sha256",
+                   "abstract", "abstract_status")
 ARXIV_ID = r"(?:\d{4}\.\d{4,5}|[A-Za-z][A-Za-z0-9.-]*/\d{7})"
 ANNOUNCEMENTS = {"new", "cross", "replace", "replace-cross"}
 
@@ -63,6 +64,11 @@ def metadata_lines(row):
         lines.append(f"日期口径：{text(row['date_basis'])}；原始日期：{text(row.get('published_raw') or '未知')}")
     if row.get("metadata_warnings"):
         lines.append(f"元数据待核：{text(', '.join(row['metadata_warnings']))}")
+    if row.get("abstract_status") == "available" and row.get("abstract"):
+        suffix = "（已截取，完整摘要在 JSON）" if len(row["abstract"]) > 400 else ""
+        lines.append(f"摘要预览（最多 400 字符）{suffix}：{text(row['abstract'][:400])}")
+    elif row.get("abstract_status"):
+        lines.append(f"摘要状态：{text(row['abstract_status'])}；不推断正文内容")
     return lines
 
 
@@ -123,6 +129,8 @@ def feed_result(rows, start, end, basis):
                 "source_id": row.get("source_id"), "announce_type": row.get("announce_type"),
                 "date_basis": basis, "evidence_type": "source_metadata"}
         item.update(paper_metadata(row))
+        if "work_id" in item:
+            item.update({key: row[key] for key in ("abstract", "abstract_status") if key in row})
         items.append(item)
     return {"status": "ok", "archive_complete": False, "scope": "current snapshot; no historical recall claim",
             "date_basis": basis, "fetched": len(rows), "unknown_date": unknown, "unsafe_link": unsafe,
