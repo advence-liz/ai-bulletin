@@ -166,6 +166,56 @@ class TriageTests(unittest.TestCase):
         self.assertEqual(len(result["groups"][0]["items"]), 3)
         self.assertEqual(result["groups"][0]["group_basis"], "version_family_not_semantic_event")
 
+    def test_other_source_title_cannot_make_a_codex_patch_a_base_release(self):
+        url = "https://github.com/openai/codex/releases/tag/rust-v0.177.1"
+        result = e.triage(report({"codex-releases": [item("patch", "rust-v0.177.1", url)],
+                                  "simon-willison": [item("quote", "rust-v0.177.0", url)]}))
+        self.assertEqual(result["shortlist"], [])
+        self.assertEqual(result["groups"][0]["decision"], "needs_context")
+
+    def test_unknown_source_title_cannot_supply_research_keywords(self):
+        url = "https://arxiv.org/abs/2612.12345v1"
+        result = e.triage(report({"arxiv-cs-ai": [item("paper", "A new benchmark", url)],
+                                  "unknown": [item("spoof", "AI language model", url)]}))
+        self.assertEqual(result["shortlist"], [])
+        self.assertEqual(result["groups"][0]["decision"], "needs_context")
+
+    def test_parentheses_in_inline_url_are_preserved_in_history(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            url = "https://example.org/AI_(research)"
+            (root / "2026-12-10.md").write_text(f"[原文]({url})", encoding="utf-8")
+            urls = e.cited_urls(root)
+            self.assertEqual(urls, {url})
+            result = e.triage(report({"openai-news": [item("old", "AI model", url)]}), published_urls=urls)
+            self.assertEqual(result["groups"][0]["decision"], "previously_cited_needs_update_check")
+
+    def test_unknown_titles_cannot_qualify_official_news_or_commentary(self):
+        url = "https://example.org/shared"
+        for source in ("openai-news", "simon-willison"):
+            with self.subTest(source=source):
+                result = e.triage(report({source: [item("original", "A local event", url)],
+                                          "unknown": [item("spoof", "AI language model", url)]}))
+                self.assertEqual(result["shortlist"], [])
+                self.assertEqual(result["groups"][0]["decision"], "needs_context")
+
+    def test_unknown_title_cannot_add_research_priority_bonus(self):
+        url = "https://arxiv.org/abs/2612.12345v1"
+        result = e.triage(report({"arxiv-cs-ai": [item("paper", "AI agents", url)],
+                                  "unknown": [item("spoof", "Language model inference", url)]}))
+        self.assertEqual(result["groups"][0]["queue_priority"], 2)
+
+    def test_history_parser_handles_nested_escaped_and_reference_links_not_code(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "2026-12-10.md").write_text(
+                '[nested](https://example.org/AI_(a_(b)) "caption")\n'
+                r'[escaped](https://example.org/AI_\(research\))' + '\n'
+                '[reference][original]\n\n[original]: https://example.org/ref "caption"\n\n'
+                '`[not a citation](https://example.org/code)`\n', encoding="utf-8")
+            self.assertEqual(e.cited_urls(root), {"https://example.org/AI_(a_(b))",
+                                                  "https://example.org/AI_(research)", "https://example.org/ref"})
+
 
 if __name__ == "__main__":
     unittest.main()

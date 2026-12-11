@@ -97,15 +97,18 @@ python3.12 daily_candidates.py
 ## 候选先收敛成待核短名单，不按来源名气凑新闻
 
 ```sh
+python3.12 -m pip install -r requirements-editorial.txt
 python3.12 editorial_triage.py
-# 默认读取每日 candidates.json，参考 issues/ 中曾引用的准确 URL。
+# 默认读取每日 candidates.json，参考 issues/ 中曾引用的链接。
 ```
+
+历史链接解析复用固定版本 `markdown-it-py` 的 CommonMark 解析器，不维护手写 Markdown 正则。此依赖只用于编辑队列；采集 CLI 仍使用 Python 标准库。
 
 `editorial_triage.py` 只提出原文阅读队列：最多 6 组，研究最多 2 组、Coding 最多 1 组，并保留所有其他材料。标题关键词只是相关性线索；队列优先级、栏目上限是首轮编辑选择，不是已验证的价值、创新或可信度评分。
 
 - 同 URL、同论文 ID、同 Codex 版本系列归组，保留每个原始 ID／版本。归组不是语义事件去重，也不证明独立佐证；同标题不同链接不合并。
 - 官方发布者的外围消息不会仅凭名称入短名单。标题信息不足转 `needs_context`，不是永久淘汰；单独补丁号先待补正文。
-- 历史日报的内联 Markdown 链接中曾引用的准确 URL 转 `previously_cited_needs_update_check`，不当新故事入短名单；支持可选链接标题与尖括号地址，暂不解析参考式链接。曾引用不证明正文未变化，未引用的新版本仍可待核；入选资格只由未引用材料建立，旧基础版本、旧标题或旧来源不能替新条目提供资格。
+- 历史日报中的 Markdown 链接曾引用的目的地址转 `previously_cited_needs_update_check`，不当新故事入短名单；支持平衡括号、转义、可选标题、尖括号及参考式链接，不把代码内示例链接当引用。曾引用不证明正文未变化，未引用的新版本仍可待核；资格只由未引用材料及对应来源自己的标题建立，旧材料或其他来源的标题不能替新条目提供资格。
 - 短名单状态固定为 `needs_original_review`，全局及每组 `publishable=false`。没有自动摘要、原文事实验证或自动发布。
 
 输出 `editorial-shortlist.md` 和 `editorial-decisions.json`；每日工作流在采集后执行，来源失败时仍保留其他材料及失败状态。只上传这两份编辑产物和两份候选产物，不上传原始响应。原文阅读、证据补齐、跨源语义归并和草稿评审仍是后续阶段。
@@ -113,8 +116,9 @@ python3.12 editorial_triage.py
 ## 测试可离线复现
 
 ```sh
-python3 -m unittest discover -s tests
-python3 -m compileall -q source_audit.py tests
+python3.12 -m pip install -r requirements-editorial.txt
+python3.12 -m unittest discover -s tests
+python3.12 -m compileall -q source_audit.py daily_candidates.py editorial_triage.py tests
 ```
 
 项目不使用 Anthropic 或其他模型服务，不保存任何 API Key。仓库已按用户确认改为公开；原始采集响应和模型运行结果仍仅保留在忽略的数据目录。Pages 只发布 `dist/`；每日候选工作流不调用模型，日报自动生成与自动发布尚未启用。

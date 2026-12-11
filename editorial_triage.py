@@ -7,6 +7,8 @@ import re
 import urllib.parse
 from pathlib import Path
 
+from markdown_it import MarkdownIt
+
 from daily_candidates import safe_link, text
 from source_audit import lock, moment, save_json
 
@@ -16,10 +18,6 @@ AI = re.compile(r"\b(?:ai|agents?|agentic|llms?|gpt\w*|claude|gemini|codex|multi
 PRACTICAL = re.compile(r"\b(?:coding|programming|software|speech|transcription|memory|inference)\b|language models?", re.I)
 APPLICATION = re.compile(r"\b(?:speech|transcription|audio|voice|image|video)\b", re.I)
 CAPS = {"coding": 1, "research": 2, "commentary": 1, "industry": 2, "application": 2}
-INLINE_LINK = re.compile(
-    r'''\]\(\s*(?:<(?P<angle>https?://[^>]+)>|(?P<plain>https?://[^\s)]+))\s*'''
-    r'''(?:(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\))\s*)?\)'''
-)
 CHECKS = {
     "coding": ["读取本组每个发行正文，区分基础版本功能与补丁修复", "确认客户端、可用范围与结果导向回归项"],
     "research": ["读取摘要和论文正文；核对首次提交与版本日期", "核对基准、指标分母、校准前提与复现成本"],
@@ -50,22 +48,23 @@ def material_key(source, row):
 
 
 def assess(sources, items):
-    title = " ".join(row["title"] for row in items)
+    titles = {source: " ".join(row["title"] for row in items if row["source"] == source) for source in KNOWN}
     if "codex-releases" in sources:
-        baseline = any(re.fullmatch(r"rust-v\d+\.\d+\.0", row["title"]) for row in items)
+        baseline = any(row["source"] == "codex-releases" and re.fullmatch(r"rust-v\d+\.\d+\.0", row["title"])
+                       for row in items)
         if not baseline:
             return "coding", 0, ["只有补丁版本号，未读取发行正文，无法判断功能或重要修复；保留待补语境"]
         return "coding", 6, ["Codex 基础发行进入 Coding 核验队列；版本号本身不证明功能增量"]
-    if not AI.search(title):
-        return "unclassified", 0, ["标题未提供明确 AI 相关线索；需读正文，不根据发布者名称入选"]
-    if "arxiv-cs-ai" in sources:
+    title = titles["arxiv-cs-ai"]
+    if "arxiv-cs-ai" in sources and AI.search(title):
         return "research", 2 + int(bool(PRACTICAL.search(title))), ["研究标题出现 AI 主题线索；只决定阅读队列，不评定创新、效果或实用价值"]
-    if "openai-news" in sources:
+    title = titles["openai-news"]
+    if "openai-news" in sources and AI.search(title):
         category = "application" if APPLICATION.search(title) else "industry"
         return category, 4, ["官方标题出现 AI 主题线索；需读原文确认实质变化，不等于可信度或价值评分"]
-    if "simon-willison" in sources:
+    if "simon-willison" in sources and AI.search(titles["simon-willison"]):
         return "commentary", 1, ["本人页面标题出现 AI 线索；需区分评论、引文与原始来源"]
-    return "unclassified", 0, ["未知来源或标题信息不足，保留待核，不自动入短名单"]
+    return "unclassified", 0, ["对应来源的标题信息不足或来源未知，保留待核，不由其他来源标题代建资格"]
 
 
 def triage(report, published_urls=None):
@@ -183,13 +182,18 @@ def cited_urls(directory):
     if not root.is_dir():
         raise ValueError("Publication history directory missing")
     urls = set()
+    parser = MarkdownIt("commonmark")
     for path in root.glob("????-??-??.md"):
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}\.md", path.name):
             continue
         if path.stat().st_size > 2 * 1024 * 1024:
             raise ValueError("Issue exceeds history scan limit")
-        urls.update(match.group("angle") or match.group("plain")
-                    for match in INLINE_LINK.finditer(path.read_text(encoding="utf-8")))
+        for token in parser.parse(path.read_text(encoding="utf-8")):
+            for child in token.children or []:
+                if child.type == "link_open":
+                    url = child.attrGet("href")
+                    if safe_link(url):
+                        urls.add(url)
     return urls
 
 
