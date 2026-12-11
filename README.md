@@ -1,6 +1,6 @@
 # AI 小报
 
-**先验证来源，再生产小报。** 当前项目提供无需 API Key 的 GitHub Release／arXiv 采集与归档对账 CLI，并已整理首期限定来源核验版小报；每日自动生成和 GitHub Pages 尚未配置。
+**先验证来源，再生产小报。** 首期小报已整理，阅读版复用 agents-radar；GitHub Pages 已启用，推送 `main` 后由部署工作流发布。每日自动采集与生成尚未启用。
 
 ## 阅读最新一期
 
@@ -63,11 +63,13 @@ npm run build
 python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
 ```
 
-浏览器打开 `http://127.0.0.1:8765` 可阅读现有小报；原文仍由 `issues/` 维护，构建映射到上游归档格式。本站 RSS 地址可用进程变量 `SITE_URL` 配置。默认地址只是待部署配置，不代表 Pages 已上线。
+浏览器打开 `http://127.0.0.1:8765` 可阅读现有小报；原文仍由 `issues/` 维护，构建映射到上游归档格式。阅读器提供中文阅读排版、栏目跳转、日期归档、搜索和明暗主题，支持手机宽度。
+
+Pages 入口：[AI 小报](https://advence-liz.github.io/ai-bulletin/)，RSS：[订阅](https://advence-liz.github.io/ai-bulletin/feed.xml)。部署工作流位于 `.github/workflows/pages.yml`，推送 `main` 或手动触发后，执行测试、类型检查、构建与部署；是否上线以该提交的 Actions 部署结果为准。构建中的站点地址可用进程变量 `SITE_URL` 配置。
 
 DeepSeek 最小真实测试：环境已有 `DEEPSEEK_API_KEY` 时运行 `npm run probe:deepseek`，调用复用 provider 处理一条公开发行正文；使用 `deepseek-flash`，不保存密钥，有调用超时且无自动重试。结果仅写入忽略的数据目录；结构、来源 ID、中文校验不替代事实核验。
 
-本地验证：47 个 Node 测试、类型检查、静态构建通过；真实 provider 调用成功；浏览器正文、主题切换及搜索输入已操作并截图。测试依赖升级到已修复版本，安装审计为 0 个已知漏洞。CI 只验证并上传静态产物，不调用模型、不自动采集、不部署 Pages。
+已验证真实 provider 调用、浏览器正文、主题切换与搜索输入；新增正文 Markdown 渲染回归测试，避免中文强调标记泄漏。验证 CI 与 Pages 部署分开：前者上传构建产物，后者部署静态站；两者均不调用模型、不自动采集。
 
 ### 上游改动保持小而可追踪
 
@@ -82,4 +84,4 @@ python3 -m unittest discover -s tests
 python3 -m compileall -q source_audit.py tests
 ```
 
-项目不使用 Anthropic 或其他模型服务，不保存任何 API Key。远端发布与每日调度尚未配置。
+项目不使用 Anthropic 或其他模型服务，不保存任何 API Key。仓库已按用户确认改为公开；原始采集响应和模型运行结果仍仅保留在忽略的数据目录。Pages 只发布 `dist/`，每日采集与内容生成调度尚未配置。

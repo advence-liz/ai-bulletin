@@ -250,6 +250,27 @@
       #content { padding: 20px 16px 48px; }
       .md { font-size: 15px; }
     }
+    /* Editorial reading treatment: quiet blue paper, Chinese-first typography. */
+    :root { --bg: #101b2b; --bg-side: #142238; --text: #e0e9f5; --muted: #a5b5cc; --dim: #7c91af; --accent: #80c8dd; --accent-bg: rgba(128,200,221,.12); --border: #30435e; --link: #9ad4f4; }
+    [data-theme="light"] { --bg: #ffffff; --bg-side: #edf3fa; --text: #20334c; --muted: #526882; --dim: #637b96; --accent: #146c87; --accent-bg: rgba(20,108,135,.08); --border: #d1ddea; --link: #146b9f; }
+    body { font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; }
+    #sidebar { width: 250px; }
+    #content { max-width: 960px; padding: 48px 64px 90px; }
+    .brand { font-size: 19px; }
+    .brand-icon, .signal { animation: none; }
+    .md { font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; font-size: 17px; line-height: 1.95; overflow-wrap: anywhere; }
+    .md h1 { font-family: 'Source Serif 4', 'Songti SC', serif; font-size: 36px; margin-bottom: 24px; line-height: 1.35; text-wrap: balance; }
+    .md h2 { font-size: 23px; line-height: 1.6; margin-top: 48px; padding-bottom: 12px; text-wrap: balance; }
+    .md > p:first-of-type { font-size: 20px; line-height: 1.8; }
+    .md > p:nth-of-type(2) { color: var(--muted); font-size: 14px; }
+    .md p { margin-bottom: 18px; }
+    .md strong { font-weight: 650; }
+    .md a { text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; }
+    #section-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 22px 0; border-block: 1px solid var(--border); margin: 28px 0; }
+    #section-nav button { font: inherit; font-size: 13px; color: var(--accent); background: var(--accent-bg); border: 1px solid var(--border); border-radius: 5px; padding: 7px 12px; cursor: pointer; text-align: left; }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    @media (max-width: 680px) { #sidebar { width: 100%; } #content { padding: 28px 20px 60px; } .md { font-size: 16px; } .md h1 { font-size: 28px; } .md h2 { font-size: 21px; margin-top: 34px; } .md > p:first-of-type { font-size: 18px; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
   </style>
 </head>
 <body>
@@ -522,6 +543,18 @@ async function loadReport(date, report, push = true) {
     if (currentKey !== key) return;
     const safe = renderMarkdown(raw);
     setContent(`<div class="md fade">${safe}</div>`);
+    const article = document.querySelector('#content .md');
+    const headings = Array.from(article.querySelectorAll('h2'));
+    const sectionNav = document.createElement('nav');
+    sectionNav.id = 'section-nav';
+    sectionNav.setAttribute('aria-label', '本期栏目');
+    headings.forEach((heading) => {
+      const button = document.createElement('button');
+      button.textContent = heading.textContent.split('：')[0];
+      button.onclick = () => heading.scrollIntoView({block: 'start', behavior: 'auto'});
+      sectionNav.appendChild(button);
+    });
+    if (headings.length) headings[0].before(sectionNav);
   } catch (e) {
     // The user has already switched to another report — don't overwrite its
     // content with this stale request's error.
