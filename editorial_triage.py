@@ -9,7 +9,7 @@ from pathlib import Path
 
 from markdown_it import MarkdownIt
 
-from daily_candidates import safe_link, text
+from daily_candidates import ARXIV_ID, METADATA_FIELDS, SOURCES, metadata_lines, safe_link, text
 from source_audit import lock, moment, save_json
 
 POLICY = "metadata-review-queue-v1"
@@ -40,7 +40,7 @@ def material_key(source, row):
         match = re.fullmatch(r"rust-v(\d+)\.(\d+)\.(\d+)", row["title"])
         if match:
             return f"codex-version:{match[1]}.{match[2]}", "version_family_not_semantic_event"
-    match = re.fullmatch(r"/(?:abs|pdf)/(\d{4}\.\d{4,5})(?:v\d+)?(?:\.pdf)?", p.path)
+    match = re.fullmatch(r"/(?:abs|pdf)/(" + ARXIV_ID + r")(?:v\d+)?(?:\.pdf)?", p.path)
     if p.hostname in {"arxiv.org", "export.arxiv.org"} and match:
         return "arxiv:" + match[1], "paper_identity_not_version_change"
     # Only canonical material identity, not fuzzy title matching or inferred causality.
@@ -65,6 +65,21 @@ def assess(sources, items):
     if "simon-willison" in sources and AI.search(titles["simon-willison"]):
         return "commentary", 1, ["本人页面标题出现 AI 线索；需区分评论、引文与原始来源"]
     return "unclassified", 0, ["对应来源的标题信息不足或来源未知，保留待核，不由其他来源标题代建资格"]
+
+
+def validate_metadata(row):
+    for field in METADATA_FIELDS:
+        value = row.get(field)
+        if value is None:
+            continue
+        if field == "version":
+            valid = type(value) is int and value > 0
+        elif field == "metadata_warnings":
+            valid = isinstance(value, list) and all(isinstance(warning, str) for warning in value)
+        else:
+            valid = isinstance(value, str)
+        if not valid:
+            raise ValueError(f"Invalid candidate metadata field: {field}")
 
 
 def triage(report, published_urls=None):
@@ -96,13 +111,19 @@ def triage(report, published_urls=None):
             raise ValueError("Invalid or excessive source items")
         source_status[source] = {"status": "ok", "candidates": len(rows), "archive_complete": False,
                                  "scope": result.get("scope", "snapshot"), "date_basis": result.get("date_basis", "unknown")}
+        if isinstance(result.get("request"), dict):
+            source_status[source]["request"] = {key: result["request"][key] for key in
+                                                ("url", "final_url", "status", "started_at", "bytes", "sha256")
+                                                if key in result["request"]}
         for row in rows:
             if not isinstance(row, dict) or not isinstance(row.get("title"), str) or not safe_link(row.get("url")):
                 raise ValueError("Invalid candidate metadata")
+            validate_metadata(row)
             moment(row["published"])
             key, _ = material_key(source, row)
             connect(key, url_key(row["url"]))
             record = {k: row[k] for k in ("id", "title", "url", "published")}
+            record.update({k: row[k] for k in METADATA_FIELDS if k in row})
             record["source"] = source
             record["previously_cited"] = row["url"] in published_urls
             records.append((key, record))
@@ -145,8 +166,11 @@ def triage(report, published_urls=None):
             group["decision"] = "needs_original_review"
             shortlist.append(group)
             used[category] = used.get(category, 0) + 1
+    missing = sorted(set(SOURCES) - source_status.keys())
     return {"schema_version": 1, "policy": POLICY, "start": report["start"], "end": report["end"],
-            "publishable": False, "collection_ok": all(result["status"] == "ok" for result in source_status.values()),
+            "candidate_run": {key: report.get(key) for key in ("run_id", "generated_at")},
+            "publishable": False, "collection_ok": not missing and all(
+                result["status"] == "ok" for result in source_status.values()), "missing_sources": missing,
             "source_status": source_status, "shortlist": shortlist, "groups": groups,
             "policy_note": "队列顺序和栏目上限是首轮编辑选择，不是经验验证的价值阈值；只按元数据提出待核材料。"}
 
@@ -155,6 +179,8 @@ def render(result):
     lines = ["# AI 小报选题短名单（不是日报）", "", "所有条目均待原文核验，不能直接发布。队列优先级不是事实可信度、创新度或价值评分。",
              f"窗口：[{result['start']}, {result['end']}) UTC；短名单 {len(result['shortlist'])} 组／全部材料 {len(result['groups'])} 组。",
              result["policy_note"], "", "## 来源状态", ""]
+    if result.get("missing_sources"):
+        lines += ["未提供的配置来源：" + text(", ".join(result["missing_sources"])) + "；采集未完整，不代表零更新。", ""]
     for source, status in result["source_status"].items():
         lines.append(f"- {text(source)}：failed，{text(status['error'])}" if status["status"] == "failed" else
                      f"- {text(source)}：ok，{status['candidates']} 条候选；当前快照，不代表完整归档。")
@@ -167,7 +193,8 @@ def render(result):
                   *[f"- 推荐阅读理由：{text(reason)}" for reason in group["reasons"]],
                   *[f"- 待核：{text(check)}" for check in group["review_checks"]], ""]
         for row in group["items"]:
-            lines += [f"- 原始记录：{text(row['title'])}，{text(row['published'])}", f"  来源：`{row['url'].replace('`', '%60')}`"]
+            lines += [f"- 原始记录：{text(row['title'])}，{text(row['published'])}",
+                      f"  来源：`{row['url'].replace('`', '%60')}`", *[f"  - {line}" for line in metadata_lines(row)]]
         lines += ["", "同一 URL 或版本系列只表示材料归组，不证明同一新闻事件或独立佐证。", ""]
     counts = {decision: sum(group["decision"] == decision for group in result["groups"])
               for decision in ("needs_original_review", "needs_context", "not_shortlisted", "previously_cited_needs_update_check")}
@@ -207,10 +234,11 @@ def main():
     if path.stat().st_size > 16 * 1024 * 1024:
         raise ValueError("Candidate input exceeds 16 MiB")
     result = triage(json.loads(path.read_text(encoding="utf-8")), published_urls=cited_urls(args.issues))
+    rendered = render(result)  # Validate/render before updating either public-facing export.
     root = Path(args.output)
     with lock(root):
         save_json(root / "editorial-decisions.json", result)
-        (root / "editorial-shortlist.md").write_text(render(result), encoding="utf-8")
+        (root / "editorial-shortlist.md").write_text(rendered, encoding="utf-8")
     print(f"Editorial review queue: {len(result['shortlist'])} shortlisted / {len(result['groups'])} groups; publishable=false")
 
 

@@ -1,8 +1,13 @@
 name: Collect daily candidates
 on:
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '17 1 * * *'
   workflow_dispatch:
+    inputs:
+      generate_draft:
+        description: Generate an unpublished draft (requires an existing DeepSeek repository secret)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -20,18 +25,39 @@ jobs:
       - run: 'python -m pip install --only-binary=:all: -r requirements-editorial.txt'
       - run: python -m unittest discover -s tests
       - name: Scan public source snapshots without a model
-        run: python daily_candidates.py --time-budget 180 --output "$RUNNER_TEMP/daily-candidates"
+        run: python daily_candidates.py --time-budget 180 --output .audit-data/daily-candidates
       - name: Build an unpublished editorial review queue
         if: always()
         run: >-
           python editorial_triage.py
-          --input "$RUNNER_TEMP/daily-candidates/export/candidates.json"
-          --output "$RUNNER_TEMP/daily-candidates/export"
-      - name: Retain candidate metadata and editorial queue, not raw responses
+          --input .audit-data/daily-candidates/export/candidates.json
+          --output .audit-data/daily-candidates/export
+      - name: Freeze pinned original evidence without a model
+        if: always()
+        run: >-
+          python editorial_evidence.py
+          --input .audit-data/daily-candidates/export/editorial-decisions.json
+          --output .audit-data/daily-candidates
+          --time-budget 120
+      - uses: actions/setup-node@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft
+      - name: Generate an explicitly requested unpublished draft
+        if: github.event_name == 'workflow_dispatch' && inputs.generate_draft
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: >-
+          npm run draft:editorial --
+          --input .audit-data/daily-candidates/export/evidence-pack.json
+          --output .audit-data/daily-candidates/export
+      - name: Retain review exports, never raw responses or credentials
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: daily-candidates-${{ github.run_id }}
-          path: ${{ runner.temp }}/daily-candidates/export/
+          path: .audit-data/daily-candidates/export/
           if-no-files-found: error
           retention-days: 30

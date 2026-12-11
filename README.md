@@ -86,9 +86,11 @@ python3.12 daily_candidates.py
 # 默认扫描执行时刻前 24 小时，UTC 左闭右开；可指定 --start / --end。
 ```
 
-输出 `.audit-data/daily-candidates/export/candidates.json` 和 `candidates.md`；原始响应留在同目录的 `raw/`。每个来源分别记录成功、失败、日期缺失与范围；失败退出码为 1，同时保留其他来源的候选。缺失发布时间不使用更新时间代替。ID 去重仅在单次、单源内，不宣称跨源事件去重或连续已见历史。
+输出 `.audit-data/daily-candidates/export/candidates.json` 和 `candidates.md`；原始响应留在同目录的 `raw/`。每个来源分别记录成功、失败、日期缺失与范围；失败退出码为 1，同时保留其他来源的候选。来源响应的 URL、状态、抓取时间与 SHA-256 贯穿候选和编辑队列，不导出本地原始文件路径。缺失发布时间不使用更新时间代替。单次、单源内按材料 ID、来源条目 ID、公告类型与原始 URL 组合去重，保留同一作品的不同版本／公告；不宣称跨源事件去重或连续已见历史。
 
-`.github/workflows/daily-candidates.yml` 配置每天 01:00 UTC（北京时间 09:00）及手动触发，只有仓库读取权限；仅将候选元数据导出保存为 30 天 Actions artifact，不上传原始响应、不提交新闻。Actions 定时执行可能延迟，30 天产物保留也不是永久归档。
+arXiv 候选保留 RSS 原始 guid、`announce_type`、作品 ID、显式版本、原始公告日期和日期口径。`new`、`cross`、`replace`、`replace-cross` 是来源公告类型，不直接评定新颖性或实质增量；没有版本不推定 v1，guid 与 URL 冲突时保留原值、标记待核，不选择其中一方猜版本。尚未获取首版提交时间、版本提交时间或正文变化证据。
+
+`.github/workflows/daily-candidates.yml` 配置每天 01:17 UTC（北京时间 09:17）及手动触发，只有仓库读取权限；默认只采集、建队列和冻结证据，不调用模型。导出保存为 30 天 Actions artifact，不上传原始响应、不提交新闻。Actions 定时执行可能延迟，30 天产物保留也不是永久归档。
 
 **范围限制：** 当前 feed 快照不是历史归档；Codex 只看最新 5 条，预发布可能挤占窗口；arXiv 时间是公告而非首次提交；Simon 全站内容需要另做 AI 相关性筛选。候选数量不是新闻量、召回率或可信度。后续再接原文核验、事件归并、编辑质量闸门与草稿评审；DeepSeek 密钥未上传 GitHub。
 
@@ -111,14 +113,33 @@ python3.12 editorial_triage.py
 - 历史日报中的 Markdown 链接曾引用的目的地址转 `previously_cited_needs_update_check`，不当新故事入短名单；支持平衡括号、转义、可选标题、尖括号及参考式链接，不把代码内示例链接当引用。曾引用不证明正文未变化，未引用的新版本仍可待核；资格只由未引用材料及对应来源自己的标题建立，旧材料或其他来源的标题不能替新条目提供资格。
 - 短名单状态固定为 `needs_original_review`，全局及每组 `publishable=false`。没有自动摘要、原文事实验证或自动发布。
 
-输出 `editorial-shortlist.md` 和 `editorial-decisions.json`；每日工作流在采集后执行，来源失败时仍保留其他材料及失败状态。只上传这两份编辑产物和两份候选产物，不上传原始响应。原文阅读、证据补齐、跨源语义归并和草稿评审仍是后续阶段。
+输出 `editorial-shortlist.md` 和 `editorial-decisions.json`，保留候选采集批次、生成时间、来源响应 hash、原始时间字段、版本／公告身份与发行正文 hash；这些只是溯源元数据，不是事实验证。空来源或未提供全部配置来源时 `collection_ok=false`，缺失来源明确展示，不冒充零更新。每日工作流在采集后执行，来源失败时仍保留其他材料及失败状态。默认上传四份候选／队列产物和 `evidence-pack.json`，不上传原始响应；显式生成时另保留两份待审草稿。跨源语义归并、自动事实支持判断与自动发布尚未实现。
+
+## 原始证据先冻结，再生成不可发布的草稿
+
+```sh
+python3.12 editorial_evidence.py
+# 默认读取编辑队列，输出 .audit-data/editorial-evidence/export/evidence-pack.json。
+npm run draft:editorial -- --input .audit-data/editorial-evidence/export/evidence-pack.json
+# 密钥只从进程环境 DEEPSEEK_API_KEY 读取；不要写 .env 或粘贴到仓库。
+```
+
+证据层仅支持固定版本 arXiv 作者摘要和固定 Codex 发行正文；每组选择一个明确版本，最多 6 组，共享请求时间预算。arXiv 首版提交、版本提交、RSS 公告时间分别保留；没有版本不猜 v1，返回版本不符直接失败。Codex 正文 hash 与候选不一致时要求重采，不把变化偷偷当成原证据。每条证据上限 12,000 字符，超限不截断；其他来源明确跳过、失败来源继续展示。arXiv 摘要范围不包含完整实验、图表或独立复现。
+
+草稿复用现有 DeepSeek provider，最多一次请求、90 秒单请求超时、无自动重试；输入文件最多 2 MiB、证据 JSON 最多 80,000 字符。模型只接收冻结的公开证据投影，不接收本地批次、错误日志、密钥或个人上下文。检查完整 JSON、分组／证据归属、最多每组三条主张、中文文本和精确连续引文；未知来源、错误 hash、缺组、虚构引文等均拒绝。空证据不调用模型、不虚构新闻。
+
+**这些检查不是语义支持或事实真实性证明。** 所有草稿及分组固定 `publishable=false`，所有主张固定 `needs_semantic_review`。逐条复核归因、数字／单位、条件、复合句的每个分句和重要反证，不能因为引文存在就判真；作者自称“首个”等优先性未独立核查。输出只允许 `.audit-data/` 下的 `pending-draft.json` 和 `pending-draft.md`，不写 `issues/` 或 `dist/`。文件逐个原子替换、写入互斥，不是整个产物包的原子事务；中断遗留锁需先检查再处理。
+
+每日工作流默认无模型。手动勾选 `generate_draft` 才尝试生成，须已有仓库 DeepSeek secret；本地密钥没有上传。未配置时显式生成失败，不冒充已生成。不提交候选／草稿，不触发草稿 Pages 发布。长期状态、闭合窗口补采与自动发布恢复仍是后续能力。
+
+2026-12-11 本地真实链路：409 条候选 → 408 组 → 2 组短名单 → 2 份固定版本作者摘要 → 一次 DeepSeek 请求生成 6 条待审主张。结构和精确引文检查通过；初步逐条阅读不能替代独立实验、优先性核查或正式发布审核。该记录不代表长期选题收益或可靠率。
 
 ## 测试可离线复现
 
 ```sh
 python3.12 -m pip install -r requirements-editorial.txt
 python3.12 -m unittest discover -s tests
-python3.12 -m compileall -q source_audit.py daily_candidates.py editorial_triage.py tests
+python3.12 -m compileall -q source_audit.py daily_candidates.py editorial_triage.py editorial_evidence.py tests
 ```
 
-项目不使用 Anthropic 或其他模型服务，不保存任何 API Key。仓库已按用户确认改为公开；原始采集响应和模型运行结果仍仅保留在忽略的数据目录。Pages 只发布 `dist/`；每日候选工作流不调用模型，日报自动生成与自动发布尚未启用。
+项目模型接入使用 DeepSeek，不使用 Anthropic；不保存任何 API Key。仓库已按用户确认改为公开；原始采集响应和模型运行结果仍仅保留在忽略的数据目录。Pages 只发布 `dist/`；每日候选工作流不调用模型，日报自动生成与自动发布尚未启用。
