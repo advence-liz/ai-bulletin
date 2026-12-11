@@ -5,8 +5,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
+env:
+  PAGES_ARTIFACT: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -33,5 +36,26 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist/
+          name: ${{ env.PAGES_ARTIFACT }}
+      - name: Admit the exact current-attempt artifact before deployment
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            count="$(timeout 10s gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" \
+              --jq ".artifacts | map(select(.name == \"${PAGES_ARTIFACT}\" and .expired == false)) | length")"
+            case "$count" in
+              1) exit 0 ;;
+              0) echo "Current-attempt artifact not visible yet (check $attempt/12)" ;;
+              *) echo "Expected exactly one current-attempt artifact, found $count" >&2; exit 1 ;;
+            esac
+            if [ "$attempt" -lt 12 ]; then sleep 5; fi
+          done
+          echo "Current-attempt artifact not visible within the bounded admission window" >&2
+          exit 1
       - uses: actions/deploy-pages@v4
         id: deployment
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}

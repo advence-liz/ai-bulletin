@@ -1,6 +1,6 @@
 # AI 小报
 
-**先验证来源，再生产小报。** 首期小报已整理，阅读版复用 agents-radar；GitHub Pages 已启用，推送 `main` 后由部署工作流发布。另提供每日候选采集工作流，日报的自动筛选与生成尚未启用。
+**先验证来源，再生产小报。** 首期小报已整理，阅读版复用 agents-radar；GitHub Pages 已启用，推送 `main` 后由部署工作流发布。另提供候选、待核队列与证据自动任务；模型草稿需显式请求，日报自动发布尚未启用。
 
 ## 阅读最新一期
 
@@ -66,6 +66,8 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
 浏览器打开 `http://127.0.0.1:8765` 可阅读现有小报；原文仍由 `issues/` 维护，构建映射到上游归档格式。阅读器提供中文阅读排版、栏目跳转、日期归档、搜索和明暗主题，支持手机宽度。
 
 Pages 入口：[AI 小报](https://advence-liz.github.io/ai-bulletin/)，RSS：[订阅](https://advence-liz.github.io/ai-bulletin/feed.xml)。部署工作流位于 `.github/workflows/pages.yml`，推送 `main` 或手动触发后，执行测试、类型检查、构建与部署；是否上线以该提交的 Actions 部署结果为准。构建中的站点地址可用进程变量 `SITE_URL` 配置。
+
+Pages artifact 使用 run ID／attempt 命名，上传与部署显式选择同一产物，避免重跑作业产生同名歧义。部署前只读检查当前产物可见性：最多 12 轮、单次请求超时 10 秒，整个检查步骤限 2 分钟；零匹配有界等待，重复匹配或 API 错误失败，不随意选取旧产物。这不是跨 API 原子一致性或必达保证。
 
 DeepSeek 最小真实测试：环境已有 `DEEPSEEK_API_KEY` 时运行 `npm run probe:deepseek`，调用复用 provider 处理一条公开发行正文；使用 `deepseek-flash`，不保存密钥，有调用超时且无自动重试。结果仅写入忽略的数据目录；结构、来源 ID、中文校验不替代事实核验。
 
