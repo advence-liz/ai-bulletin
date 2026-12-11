@@ -1,4 +1,29 @@
 {
   "schema_version": 1,
-  "sources": {}
+  "sources": {
+    "openai-news": {
+      "observed_until": "2026-12-11T16:00:00+00:00",
+      "gaps": [],
+      "last_run_id": "1797008115843511343",
+      "snapshot_sha256": "3587faf0225f9e7438e1748fe7bf96e3a2f75c06666bfcba1537b05ff6218cd1"
+    },
+    "simon-willison": {
+      "observed_until": "2026-12-11T16:00:00+00:00",
+      "gaps": [],
+      "last_run_id": "1797008115843511343",
+      "snapshot_sha256": "5108e8623f8834df51b87871f07a7bdcdd7a9aca4750347349ae2cda29d490bd"
+    },
+    "arxiv-cs-ai": {
+      "observed_until": "2026-12-11T16:00:00+00:00",
+      "gaps": [],
+      "last_run_id": "1797008115843511343",
+      "snapshot_sha256": "1bdc1a104d97dd67c0b4270d8c0b2e845895697275ad0a6f49f66f171fb945dc"
+    },
+    "codex-releases": {
+      "observed_until": "2026-12-11T16:00:00+00:00",
+      "gaps": [],
+      "last_run_id": "1797008115843511343",
+      "snapshot_sha256": "aff141e39c524bdc8ebe467310a39e058d89435efcae3fd1b62652025bd12909"
+    }
+  }
 }
