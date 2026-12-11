@@ -400,6 +400,8 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<{ 
   const draft = await generateDraft(await readPack(parsed['--input']), { model: parsed['--model'] });
   return writeDraft(draft, parsed['--output']);
 }
+export { md as escapeMarkdown, auditDirectory, atomicFile, readPack, strictJson };
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   runCli().then(files => console.log(`不可发布待审草稿（逐文件原子替换，不是原子 bundle）：\n${files.json}\n${files.markdown}`))
     .catch(error => { console.error(`Editorial draft error: ${(error as Error).message}`); process.exitCode = 1; });
