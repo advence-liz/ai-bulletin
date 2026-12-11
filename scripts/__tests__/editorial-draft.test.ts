@@ -231,6 +231,7 @@ describe('unpublished review artifacts only', () => {
   it('CLI exports empty evidence report without a key or fabricated provider', async () => {
     const old = process.env.DEEPSEEK_API_KEY;
     delete process.env.DEEPSEEK_API_KEY;
+    await mkdir(path.join(process.cwd(), '.audit-data'), { recursive: true });
     const root = await mkdtemp(path.join(process.cwd(), '.audit-data', 'editorial-cli-test-'));
     try {
       const input = path.join(root, 'pack.json');
