@@ -13,6 +13,10 @@ class AuditTests(unittest.TestCase):
         self.assertIsNone(rows[0]["published"])
         self.assertEqual(rows[0]["updated"], "2026-12-10T10:00:00Z")
 
+    def test_non_feed_xml_is_rejected_instead_of_zero_entries(self):
+        with self.assertRaises(ValueError):
+            s.parse_feed(b"<html><body>upstream error</body></html>")
+
     def test_arxiv_versions_share_identity(self):
         self.assertEqual(s.identity("https://arxiv.org/abs/2612.00123v2"), "arxiv:2612.00123")
         self.assertEqual(s.identity("https://arxiv.org/abs/2612.00123v1"), "arxiv:2612.00123")

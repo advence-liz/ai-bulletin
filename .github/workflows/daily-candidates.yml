@@ -1,0 +1,30 @@
+name: Collect daily candidates
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: daily-candidates
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests
+      - name: Scan public source snapshots without a model
+        run: python daily_candidates.py --time-budget 180 --output "$RUNNER_TEMP/daily-candidates"
+      - name: Retain candidate metadata, not raw responses
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-candidates-${{ github.run_id }}
+          path: ${{ runner.temp }}/daily-candidates/export/
+          if-no-files-found: error
+          retention-days: 30

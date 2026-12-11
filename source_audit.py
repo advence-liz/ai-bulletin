@@ -23,20 +23,25 @@ def allowed(url):
 
 
 class Redirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allowed_url=allowed):
+        super().__init__()
+        self.allowed_url = allowed_url
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not allowed(newurl):
+        if not self.allowed_url(newurl):
             raise ValueError("Redirect outside source allowlist")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 class Fetcher:
-    def __init__(self, root, deadline):
+    def __init__(self, root, deadline, allowed_url=allowed):
         self.root, self.deadline, self.last_arxiv = root, deadline, 0.0
-        self.opener = urllib.request.build_opener(Redirect())
+        self.allowed_url = allowed_url
+        self.opener = urllib.request.build_opener(Redirect(allowed_url))
         self.requests = []
 
     def get(self, url):
-        if not allowed(url):
+        if not self.allowed_url(url):
             raise ValueError("URL outside source allowlist")
         if "arxiv.org" in urllib.parse.urlsplit(url).hostname:
             time.sleep(max(0, 3.1 - (time.monotonic() - self.last_arxiv)))
@@ -94,6 +99,8 @@ def parse_feed(data):
         raise ValueError("DTD and entities are not allowed")
     root = ET.fromstring(data)
     atom = "{http://www.w3.org/2005/Atom}"
+    if root.tag not in {atom + "feed", "rss"} or (root.tag == "rss" and root.find("channel") is None):
+        raise ValueError("Expected RSS channel or Atom feed")
     entries = root.findall(atom + "entry") if root.tag == atom + "feed" else root.findall("./channel/item")
     rows = []
     for e in entries:
