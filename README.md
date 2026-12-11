@@ -177,6 +177,44 @@ python3.12 collection_recovery.py
 
 [事实审核与恢复验证](docs/fact-review-recovery.md) 区分离线测试、真实 CLI 与尚未验证的长期可靠性；不把模型判定或规则通过率当成事实准确率。
 
+## 发布须逐条批准，再绑定整篇正文；改稿后旧批准失效
+
+审核闸门现在接入 `npm run build`，CI 与 Pages 构建不能绕过它。默认零模型调用，准备预览不会批准稿件；真实新闻仍需操作方审核，并经仓库发布权限进入 main。
+
+| 步骤 | 输出／门禁 |
+|---|---|
+| `prepare` | 私有待审预览、正文／草稿 hash、逐主张 pending 模板；不是新闻发布 |
+| 人工审核 | 主张可 pending／approve／revise／reject；每条须核查原源支持、归因、数字与条件、时间版本和反证，填写理由；整篇另核最终正文与范围缺口 |
+| `stage` | 只有全部主张及整篇明确 approve 才输出私有 Markdown 与公开批准摘要；任何 pending／revise／reject、漏项或旧 hash 均拒绝 |
+| 正式构建 | 每篇新稿／修改稿需同名 `.review.json`，正文 hash 与主张标识必须完整匹配；先校验再清理和生成 dist，拒绝并发写入 |
+
+```sh
+npm run review:publication -- --mode prepare \
+  --input .audit-data/editorial-draft/pending-draft.json \
+  --date 2026-12-12 --title 'AI 小报' \
+  --output .audit-data/publication-review
+
+# 在私有 publication-review.json 中逐项真实复核并填写：
+# claims[].decision / reason / checks，整篇 decision / checks / reviewed_at（UTC ISO）。
+# 若须改主张或证据，先修改有效草稿并重新 prepare；不能只改 hash 延用旧批准。
+npm run review:publication -- --mode stage \
+  --input .audit-data/editorial-draft/pending-draft.json \
+  --review .audit-data/publication-review/publication-review.json \
+  --output .audit-data/publication-ready
+
+# 获得这篇稿件的明确发布授权后，才将对应 .md 与 .review.json 一起加入 issues/，走 PR。
+npm run check:publication
+npm run build
+```
+
+私有审核理由、冻结原文和模型结果不进入公开批准摘要。摘要只包含编辑批准状态、核查项、主张标识、时间及内容指纹；不认证操作方身份，不证明现实事实。原草稿的 `publishable=false` 不变；正式稿是另行批准的独立产物，CLI 只暂存到 `.audit-data/`，不直接写 `issues/`、提交或发布 Pages。
+
+**权限边界：这不是签名／真人身份认证系统。** 有仓库写权限者可以伪造批准摘要或修改校验代码；模型也能模仿 JSON 格式。闸门拒绝直接提交模型初审报告、未批准模板及不完整／过期记录，但不能技术上证明 JSON 由真人填写。正式发布权依赖 GitHub 仓库／PR 权限；自动任务不生成批准记录，不开启无人审核发布。
+
+现有 2026-12-11 首期稿以**精确正文 SHA-256**保留历史兼容，不补造审核记录、不按日期豁免；哪怕改一个字也需要新批准。正文中的隐藏主张标识保证批准摘要不能静默遗漏某条主张。每个文件独立原子写入，不是整包事务；中断后的遗留锁须先检查再处理。
+
+[发布闸门验证与边界](docs/publication-review-gate.md) 区分真实草稿拒绝、合成批准流程及现有真实站点；本轮没有批准或发布新新闻，也没有调用模型。
+
 ## 测试可离线复现
 
 ```sh

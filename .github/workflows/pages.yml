@@ -29,6 +29,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run typecheck
+      - name: Require complete editorial publication receipts
+        run: npm run check:publication
       - uses: actions/configure-pages@v5
       - run: npm run build
         env:
