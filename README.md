@@ -87,14 +87,15 @@ DeepSeek 最小真实测试：环境已有 `DEEPSEEK_API_KEY` 时运行 `npm run
 
 ## 每日先采集候选，不直接把快照发布成新闻
 
-`daily_candidates.py` 复用现有请求限额、超时、重定向白名单、XML 解析、锁和原子写入。当前扫描 OpenAI News、Simon Willison 全站 Atom、arXiv cs.AI 公告及 Codex 最新 5 条发行记录，不调用模型、不修改 `issues/`，也不把抓到等同于入选或发布。
+`daily_candidates.py` 复用现有请求限额、超时、重定向白名单、解析、锁和原子写入，默认扫描 **12 个官方／原始来源**：原有 OpenAI、Willison、arXiv、Codex，加上 Google、NVIDIA、Meta、DeepSeek 更新日志、ZCode、Qwen Code、Salesforce 财报源和 AWS What's New。按软硬件、国内外模型、Coding 对比、商业化、金融等栏目提出待核材料，不调用模型、不修改日报或专题，也不把抓到等同于入选或发布。
 
 ```sh
+python3.12 -m pip install -r requirements-editorial.txt
 python3.12 daily_candidates.py
 # 默认扫描执行时刻前 24 小时，UTC 左闭右开；可指定 --start / --end。
 ```
 
-输出 `.audit-data/daily-candidates/export/candidates.json` 和 `candidates.md`；原始响应留在同目录的 `raw/`。每个来源分别记录成功、失败、日期缺失与范围；失败退出码为 1，同时保留其他来源的候选。来源响应的 URL、状态、抓取时间与 SHA-256 贯穿候选和编辑队列，不导出本地原始文件路径。缺失发布时间不使用更新时间代替。单次、单源内按材料 ID、来源条目 ID、公告类型与原始 URL 组合去重，保留同一作品的不同版本／公告；不宣称跨源事件去重或连续已见历史。
+输出 `.audit-data/daily-candidates/export/candidates.json` 和 `candidates.md`；原始响应留在同目录的 `raw/`。默认 180 秒共享时间预算、串行采集，每个来源有独立超时份额和原始响应目录，避免单源拖住其他栏目。只标日期的更新日志保留日精度与未知时区，`published` 仅作北京阅读日窗口定位，不伪造精确发布时间。每个来源分别记录成功、失败、日期缺失与范围；失败退出码为 1，同时保留其他来源的候选。来源响应的 URL、状态、抓取时间与 SHA-256 贯穿候选和编辑队列，不导出本地原始文件路径。缺失发布时间不使用更新时间代替。单次、单源内按材料 ID、来源条目 ID、公告类型与原始 URL 组合去重，保留同一作品的不同版本／公告；不宣称跨源事件去重或连续已见历史。
 
 arXiv 候选保留 RSS 原始 guid、`announce_type`、作品 ID、显式版本、原始公告日期和日期口径。`new`、`cross`、`replace`、`replace-cross` 是来源公告类型，不直接评定新颖性或实质增量；没有版本不推定 v1，guid 与 URL 冲突时保留原值、标记待核，不选择其中一方猜版本。尚未获取首版提交时间、版本提交时间或正文变化证据。
 
@@ -112,9 +113,9 @@ python3.12 editorial_triage.py
 # 默认读取每日 candidates.json，参考 issues/ 中曾引用的链接。
 ```
 
-历史链接解析复用固定版本 `markdown-it-py` 的 CommonMark 解析器，不维护手写 Markdown 正则。此依赖只用于编辑队列；采集 CLI 仍使用 Python 标准库。
+历史链接解析复用固定版本 `markdown-it-py` 的 CommonMark 解析器，不维护手写 Markdown 正则；DeepSeek 日期章节也复用该解析器。原始归档工具 `source_audit.py` 仍为标准库实现。历史扫描同时读取 `issues/` 与已入库的专题链接；可变更新日志的页面引用不冒充某个日期记录已引用。
 
-`editorial_triage.py` 只提出原文阅读队列：最多 6 组，研究最多 2 组、Coding 最多 1 组，并保留所有其他材料。策略 `contextual-review-queue-v2` 使用标题与已取得的 arXiv 同源摘要作为相关性线索；明确 Coding／软件／语音任务、评测／数据集仅提供阅读优先级提示，不是效果证明。泛称 language model 不再自动获得工作流加分；上限和权重仍未经过读者价值校准。
+`editorial_triage.py` 只提出原文阅读队列：**主短名单最多 6 组；每栏目另保留最多 2 组**，研究最多 2 组、Coding 最多 1 组的主队列限制继续有效，其他材料全部保留。策略 `contextual-review-queue-v3` 使用同源标题与已取得的 arXiv 摘要作为线索；软件客户端更新不冒充基础模型更新，普通设备新闻不自动成为 AI 硬件，Coding 对比必须另核测试版本、框架与预算。栏目无合格材料就显示空缺，不补占位新闻；上限和权重仍未经过读者价值校准。
 
 arXiv RSS／Atom 的作者摘要贯穿候选和队列，最多 12,000 字符，超限保留 `oversized` 状态而不截断；Markdown 仅显示最多 400 字符的标注预览，完整内容保留 JSON。其他发布方正文不当作摘要导出；旧材料、未知来源或其他来源的摘要不能借给新条目建立资格。`available` 必须对应非空字符串，非法输入在写产物前拒绝。
 
@@ -123,7 +124,9 @@ arXiv RSS／Atom 的作者摘要贯穿候选和队列，最多 12,000 字符，�
 - 历史日报中的 Markdown 链接曾引用的目的地址转 `previously_cited_needs_update_check`，不当新故事入短名单；支持平衡括号、转义、可选标题、尖括号及参考式链接，不把代码内示例链接当引用。曾引用不证明正文未变化，未引用的新版本仍可待核；资格只由未引用材料及对应来源自己的标题／已取得 arXiv 摘要建立，旧材料或其他来源的标题不能替新条目提供资格。
 - 短名单状态固定为 `needs_original_review`，全局及每组 `publishable=false`。没有自动摘要、原文事实验证或自动发布。
 
-输出 `editorial-shortlist.md` 和 `editorial-decisions.json`，保留候选采集批次、生成时间、来源响应 hash、原始时间字段、版本／公告身份与发行正文 hash；这些只是溯源元数据，不是事实验证。空来源或未提供全部配置来源时 `collection_ok=false`，缺失来源明确展示，不冒充零更新。每日工作流在采集后执行，来源失败时仍保留其他材料及失败状态。默认上传候选／队列、原证据及恢复计划／状态建议，不上传原始响应；显式生成时另保留待审草稿及零模型审核包。跨源语义归并、独立事实认证与自动发布尚未实现。
+输出 `editorial-shortlist.md`、`editorial-columns.md` 和 `editorial-decisions.json`，保留候选采集批次、生成时间、来源响应 hash、原始时间字段、版本／公告身份与发行正文 hash；这些只是溯源元数据，不是事实验证。来源失败或未提供全部配置来源时 `collection_ok=false`；合法空 feed 的成功观测不误报失败，也不补写新闻。每日工作流在采集后执行栏目选题，保留空栏目及失败状态。默认上传候选／队列、原证据及恢复计划／状态建议，不上传原始响应；显式生成时另保留待审草稿及零模型审核包。新栏目仍需读原文，自动取证只支持已有的 arXiv 与 Codex 适配器，其他来源明确标为待人工原文核验。跨源语义归并、独立事实认证与自动发布尚未实现。
+
+[每日栏目与来源说明](docs/daily-editorial-columns.md) 列出来源、日期口径、超时与队列上限，以及 Actions 产物位置。
 
 ## 原始证据先冻结，再生成不可发布的草稿
 

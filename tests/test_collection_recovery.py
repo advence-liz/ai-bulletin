@@ -23,6 +23,18 @@ def report(plan, failed=None):
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_new_sources_seed_only_latest_closed_day_without_resetting_existing_watermarks(self):
+        old = state('2026-12-12T16:00:00+00:00')
+        original_names = {'openai-news', 'simon-willison', 'arxiv-cs-ai', 'codex-releases'}
+        old['sources'] = {name: record for name, record in old['sources'].items() if name in original_names}
+        planned = r.plan(old, NOW)
+        self.assertEqual(set(planned['due_sources']), set(r.SOURCES) - original_names)
+        self.assertEqual(planned['start'], '2026-12-11T16:00:00+00:00')
+        updated = r.advance(old, planned, report(planned))
+        self.assertTrue(all(not row['gaps'] for row in updated['sources'].values()))
+        self.assertFalse(r.plan(updated, NOW)['has_work'])
+        self.assertTrue(all(old['sources'][name]['observed_until'] == planned['end'] for name in original_names))
+
     def test_first_run_uses_last_closed_beijing_day_without_fake_history(self):
         plan = r.plan(r.empty_state(), NOW)
         self.assertEqual(plan['start'], '2026-12-11T16:00:00+00:00')

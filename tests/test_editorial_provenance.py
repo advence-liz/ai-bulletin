@@ -193,7 +193,12 @@ class ProvenanceTests(unittest.TestCase):
                 return data, {"url": url, "final_url": url, "status": 200, "bytes": len(data),
                               "sha256": "b" * 64, "file": "private-local.response"}
 
-        with tempfile.TemporaryDirectory() as folder, patch.object(d, "Fetcher", FakeFetcher):
+        # This fixture exercises original RSS/REST provenance; the new dated
+        # changelog formats have their own source_catalog regression fixtures.
+        original_sources = {key: d.SOURCES[key] for key in
+                            ('openai-news', 'simon-willison', 'arxiv-cs-ai', 'codex-releases')}
+        with tempfile.TemporaryDirectory() as folder, patch.object(d, "Fetcher", FakeFetcher), \
+                patch.object(d, 'SOURCES', original_sources):
             self.assertEqual(d.run(Namespace(start=START, end=END, output=folder, time_budget=30)), 0)
             data = json.loads((Path(folder) / "export/candidates.json").read_text())
             request = data["sources"]["arxiv-cs-ai"]["request"]
