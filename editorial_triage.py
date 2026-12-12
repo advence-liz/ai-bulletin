@@ -11,10 +11,38 @@ from markdown_it import MarkdownIt
 
 from daily_candidates import ARXIV_ID, METADATA_FIELDS, SOURCES, metadata_lines, safe_link, text
 from source_audit import ABSTRACT_LIMIT, lock, moment, save_json
+from source_catalog import SOURCE_COLUMNS as EXTRA_SOURCE_COLUMNS
 
-POLICY = "contextual-review-queue-v2"
-KNOWN = {"openai-news", "simon-willison", "arxiv-cs-ai", "codex-releases"}
-AI = re.compile(r"\b(?:ai|agents?|agentic|llms?|gpt\w*|claude|gemini|codex|multimodal|reasoning)\b|language models?|人工智能|大模型", re.I)
+POLICY = "contextual-review-queue-v3"
+KNOWN = set(SOURCES)
+COLUMN_LABELS = {'hardware': 'AI 硬件产品', 'software': 'AI 软件产品', 'models_cn': '国内大模型',
+                 'models_global': '国外大模型', 'coding_comparison': 'Coding 能力对比',
+                 'commercialization': 'AI 商业化', 'finance': 'AI 金融资讯',
+                 'industry': '行业进展', 'research': '研究观察', 'commentary': '人物与评论'}
+COLUMN_CAP = 2
+SOURCE_COLUMNS = {
+    **EXTRA_SOURCE_COLUMNS,
+    'openai-news': ('software', 'hardware', 'models_global', 'coding_comparison',
+                    'commercialization', 'finance', 'industry', 'research'),
+    'simon-willison': ('commentary',), 'arxiv-cs-ai': ('research', 'coding_comparison'),
+    'codex-releases': ('software', 'coding_comparison'),
+}
+for _source in ('google-blog', 'nvidia-blog', 'meta-news', 'aws-whats-new'):
+    SOURCE_COLUMNS[_source] = (*SOURCE_COLUMNS.get(_source, ()), 'commercialization', 'finance')
+SOURCE_COLUMNS['aws-whats-new'] = (*SOURCE_COLUMNS.get('aws-whats-new', ()), 'models_cn', 'coding_comparison')
+HARDWARE = re.compile(r'\b(?:hardware|glasses|jetson|gpu|chips?|robot\w*|devices?)\b|硬件|眼镜|芯片|机器人', re.I)
+SOFTWARE = re.compile(r'\b(?:software|apps?|applications?|apis?|desktop|cli|coding|codex|zcode|transcription)\b|软件|应用|客户端', re.I)
+MODEL = re.compile(r'\b(?:models?|llms?|gpt\w*|gemini\w*|deepseek\w*|glm\w*|qwen\w*|kimi\w*|minimax\w*|mistral\w*|llama\w*|claude\w*)\b|大模型|模型', re.I)
+MODEL_DETAIL = re.compile(r'\b(?:models?|llms?)\b|大模型|模型|(?:gpt|gemini|glm|qwen|claude|deepseek|kimi|minimax|mistral|llama)[- ]*(?:[vm][- ]*)?\d', re.I)
+CHINESE_MODEL = re.compile(r'\b(?:deepseek\w*|glm\w*|qwen\w*|kimi\w*|minimax\w*)\b|通义|智谱|文心|国产|国内', re.I)
+COMMERCIAL = re.compile(r'\b(?:pricing|prices?|subscriptions?|enterprise|customers?|licens\w*|commercial\w*|monetiz\w*|revenue)\b|商业化|付费|订阅|定价|收入|企业客户', re.I)
+FINANCE = re.compile(r'\b(?:financ\w*|funding|earnings|fiscal|quarter\w*|cash|acquisitions?|valuation|investments?)\b|融资|财报|并购|估值|现金流|资本开支', re.I)
+MODEL_CHANGE = re.compile(r'\b(?:introduc\w*|releas\w*|updat\w*|upgrad\w*|launch\w*|new|available|support\w*|preview)\b|发布|升级|更新|开放|新增', re.I)
+APP_ONLY = re.compile(r'\b(?:desktop|sdk|cli|apps?|applications?|apis?|qwen code|zcode|connected apps)\b|客户端|桌面|应用', re.I)
+CODING_TASK = re.compile(r'\b(?:coding|programming|code|software engineering|swe|terminal.bench)\b|编程|编码|代码', re.I)
+AI_HARDWARE = re.compile(r'\b(?:jetson|dgx|ray.ban meta|ai glasses)\b|AI眼镜|AI芯片', re.I)
+DATED_RECORD_SOURCES = {'deepseek-updates', 'zcode-updates'}
+AI = re.compile(r"\b(?:ai|agents?|agentic|llms?|gpt\w*|claude|gemini|codex|openai|anthropic|deepseek|glm|qwen|kimi|minimax|multimodal|reasoning)\b|language models?|人工智能|大模型", re.I)
 PRACTICAL = re.compile(r"\b(?:coding|programming|software|speech|transcription|memory|inference)\b", re.I)
 DIRECT_TASK = re.compile(r"\b(?:coding agents?|code generation|program synthesis|software engineering|speech recognition|speech transcription)\b", re.I)
 APPLICATION = re.compile(r"\b(?:speech|transcription|audio|voice|image|video)\b", re.I)
@@ -31,6 +59,36 @@ CHECKS = {
 }
 
 
+COLUMN_CHECKS = {
+    'hardware': ['区分宣布、预订与实际交付；核对依赖、地区、价格和厂商参数，不以峰值算力代替实测'],
+    'software': ['核对客户端版本、模型接入、权限与测试闭环，不把软件更新当成基础模型首发'],
+    'models_cn': ['核对精确模型快照、API 别名、许可与平台范围；发布日期不由提供方开放日代填'],
+    'models_global': ['核对精确模型快照、推理档位、访问资格、价格和可用范围'],
+    'coding_comparison': ['对齐 benchmark/版本、harness、预算和重试；分开厂商自报与独立评测，未验不排名'],
+    'commercialization': ['分开收入、ARR、订单、席位与用量；公司总收入不代替 AI 收入，未知利润不代填'],
+    'finance': ['分开拟议、签署和交割；核对财务期间、币种、现金流与预测边界，不给个股收益承诺'],
+    'industry': CHECKS['industry'], 'research': CHECKS['research'], 'commentary': CHECKS['commentary'],
+}
+
+
+def column_queues(groups, source_status):
+    queues, status = {}, {}
+    for column in COLUMN_LABELS:
+        eligible = [group for group in groups if column in group['columns'] and group['queue_priority'] > 0
+                    and group['decision'] != 'previously_cited_needs_update_check']
+        queues[column] = [{**group, 'decision': 'needs_original_review',
+                           'review_checks': list(dict.fromkeys([*group['review_checks'], *COLUMN_CHECKS[column]]))}
+                          for group in eligible[:COLUMN_CAP]]
+        configured = [name for name in SOURCES if column in SOURCE_COLUMNS.get(name, ())]
+        status[column] = {'label': COLUMN_LABELS[column], 'candidate_groups': len(eligible),
+                          'shortlisted': len(queues[column]), 'publishable': False,
+                          'failed_sources': [name for name in configured
+                                             if source_status.get(name, {}).get('status') == 'failed'],
+                          'missing_sources': [name for name in configured if name not in source_status],
+                          'scope': 'Per-column metadata review leads only; no automatic publication or rankings'}
+    return queues, status
+
+
 def url_key(url):
     p = urllib.parse.urlsplit(url)
     return urllib.parse.urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path.rstrip("/"), p.query, ""))
@@ -39,6 +97,8 @@ def url_key(url):
 def material_key(source, row):
     url = row["url"]
     p = urllib.parse.urlsplit(url)
+    if source in DATED_RECORD_SOURCES and row.get('source_record'):
+        return f"publisher-record:{source}:{row['source_record']}", 'publisher_record_not_semantic_event'
     if source == "codex-releases":
         match = re.fullmatch(r"rust-v(\d+)\.(\d+)\.(\d+)", row["title"])
         if match:
@@ -48,6 +108,42 @@ def material_key(source, row):
         return "arxiv:" + match[1], "paper_identity_not_version_change"
     # Only canonical material identity, not fuzzy title matching or inferred causality.
     return url_key(url), "same_url"
+
+
+def row_columns(row):
+    source, title = row['source'], row['title']
+    if source not in KNOWN:
+        return set()
+    allowed_columns = set(SOURCE_COLUMNS.get(source, ()))
+    columns = set()
+    core_product = source in {'deepseek-updates', 'zcode-updates', 'qwen-code-releases', 'codex-releases'}
+    ai_relevant = bool(AI.search(title) or MODEL.search(title) or core_product)
+    if HARDWARE.search(title) and (AI.search(title) or AI_HARDWARE.search(title)):
+        columns.add('hardware')
+    if (SOFTWARE.search(title) and ai_relevant) or source in {'zcode-updates', 'qwen-code-releases', 'codex-releases'}:
+        columns.add('software')
+    model_change = bool(MODEL.search(title) and MODEL_DETAIL.search(title) and MODEL_CHANGE.search(title)
+                        and not APP_ONLY.search(title)
+                        and source not in {'zcode-updates', 'qwen-code-releases', 'codex-releases', 'arxiv-cs-ai'})
+    if model_change:
+        columns.add('models_cn' if CHINESE_MODEL.search(title) or source == 'deepseek-updates' else 'models_global')
+        # A model change is a comparison-review lead, never a measured coding winner.
+        columns.add('coding_comparison')
+    if CODING_TASK.search(title) and MEASUREMENT.search(title):
+        columns.add('coding_comparison')
+    if COMMERCIAL.search(title):
+        columns.add('commercialization')
+    if FINANCE.search(title):
+        columns.add('finance')
+    if source == 'arxiv-cs-ai':
+        abstract = row.get('abstract', '') if row.get('abstract_status') == 'available' else ''
+        if AI.search(title + ' ' + abstract) or RESEARCH_TOPIC.search(title + ' ' + abstract):
+            columns.add('research')
+    if source == 'simon-willison' and AI.search(title):
+        columns.add('commentary')
+    if AI.search(title) and source not in {'arxiv-cs-ai', 'simon-willison'}:
+        columns.add('industry')
+    return columns & allowed_columns
 
 
 def assess(sources, items):
@@ -87,6 +183,14 @@ def assess(sources, items):
         return category, 4, ["官方标题出现 AI 主题线索；需读原文确认实质变化，不等于可信度或价值评分"]
     if "simon-willison" in sources and AI.search(titles["simon-willison"]):
         return "commentary", 1, ["本人页面标题出现 AI 线索；需区分评论、引文与原始来源"]
+    for row in items:
+        if row['source'] in {'openai-news', 'simon-willison', 'arxiv-cs-ai', 'codex-releases'}:
+            continue
+        columns = row_columns(row)
+        if columns:
+            category = 'application' if columns & {'hardware', 'software'} else 'industry'
+            return category, 3, ['已验证的官方来源出现对应栏目线索；进入原文待核队列，不证明能力、收入或交付',
+                                 '公司级财报不等于 AI 独立收入；模型／客户端更新不等于同条件 Coding 测评']
     return "unclassified", 0, ["对应来源的标题信息不足或来源未知，保留待核，不由其他来源标题代建资格"]
 
 
@@ -104,6 +208,10 @@ def validate_metadata(row):
         if not valid or (field == "abstract" and len(value) > ABSTRACT_LIMIT) or (
                 field == "abstract_status" and value not in {"available", "missing", "oversized"}):
             raise ValueError(f"Invalid candidate metadata field: {field}")
+    if row.get('published_precision') not in (None, 'day', 'instant'):
+        raise ValueError('Invalid publication precision')
+    if row.get('source_record') is not None and not 1 <= len(row['source_record']) <= 256:
+        raise ValueError('Invalid publisher record identity')
     if row.get("abstract_status") == "available" and (
             not isinstance(row.get("abstract"), str) or not row["abstract"].strip()):
         raise ValueError("Available abstract must be a nonempty string")
@@ -148,17 +256,22 @@ def triage(report, published_urls=None):
             validate_metadata(row)
             moment(row["published"])
             key, _ = material_key(source, row)
-            connect(key, url_key(row["url"]))
+            record_identity = source in DATED_RECORD_SOURCES and bool(row.get('source_record'))
+            connect(key, key if record_identity else url_key(row["url"]))
             record = {k: row[k] for k in ("id", "title", "url", "published")}
             record.update({k: row[k] for k in METADATA_FIELDS if k in row})
             record["source"] = source
-            record["previously_cited"] = row["url"] in published_urls
+            # A citation of a mutable changelog page cannot identify its dated records.
+            record["previously_cited"] = row["url"] in published_urls and not record_identity
+            if record_identity:
+                record['page_previously_cited'] = row['url'] in published_urls
             records.append((key, record))
     grouped = {}
     for key, record in records:
         key = root(key)
-        basis = "version_family_not_semantic_event" if key.startswith("codex-version:") else (
-            "paper_identity_not_version_change" if key.startswith("arxiv:") else "same_url")
+        basis = 'publisher_record_not_semantic_event' if key.startswith('publisher-record:') else (
+            "version_family_not_semantic_event" if key.startswith("codex-version:") else (
+                "paper_identity_not_version_change" if key.startswith("arxiv:") else "same_url"))
         group = grouped.setdefault(key, {"group_basis": basis, "items": [], "sources": set()})
         group["sources"].add(record["source"])
         if record not in group["items"]:
@@ -176,7 +289,8 @@ def triage(report, published_urls=None):
             "needs_context" if priority == 0 else "not_shortlisted")
         groups.append({"id": hashlib.sha256(key.encode()).hexdigest()[:20], "key": key,
                        "group_basis": group["group_basis"], "items": items, "sources": sources,
-                       "category": category, "queue_priority": priority, "reasons": reasons,
+                       "category": category, "columns": sorted(set().union(*(row_columns(row) for row in new_items))),
+                       "queue_priority": priority, "reasons": reasons,
                        "decision": decision,
                        "review_checks": CHECKS[category], "publishable": False,
                        "independent_corroboration": False, "latest": max(item["published"] for item in items)})
@@ -193,13 +307,15 @@ def triage(report, published_urls=None):
             group["decision"] = "needs_original_review"
             shortlist.append(group)
             used[category] = used.get(category, 0) + 1
+    column_shortlists, column_status = column_queues(groups, source_status)
     missing = sorted(set(SOURCES) - source_status.keys())
     return {"schema_version": 1, "policy": POLICY, "start": report["start"], "end": report["end"],
             "candidate_run": {key: report.get(key) for key in ("run_id", "generated_at")},
             "publishable": False, "collection_ok": not missing and all(
                 result["status"] == "ok" for result in source_status.values()), "missing_sources": missing,
             "source_status": source_status, "shortlist": shortlist, "groups": groups,
-            "policy_note": "队列顺序和栏目上限是首轮编辑选择，不是经验验证的价值阈值；只按元数据提出待核材料。"}
+            "column_shortlists": column_shortlists, "column_status": column_status,
+            "policy_note": "主短名单最多6组，每栏目最多2组；都是原文待核线索，不强行补空栏目或编排名。队列顺序不是经验验证的价值阈值。"}
 
 
 def render(result):
@@ -231,15 +347,48 @@ def render(result):
     return "\n".join(lines) + "\n"
 
 
-def cited_urls(directory):
+def render_columns(result):
+    lines = ['# AI 小报每日栏目选题（未发布）', '', result['policy_note'],
+             '自动采集与选题不等于已读原文、已验证能力或自动发布。', '']
+    for column, label in COLUMN_LABELS.items():
+        status = result['column_status'][column]
+        lines += [f'## {label}', '',
+                  f"合格候选组：{status['candidate_groups']}；本栏待核：{status['shortlisted']}。"]
+        if status['failed_sources']:
+            lines.append('采集失败：' + text(', '.join(status['failed_sources'])) + '；不是零更新。')
+        if status['missing_sources']:
+            lines.append('未提供来源：' + text(', '.join(status['missing_sources'])) + '；不宣称覆盖完整。')
+        entries = result['column_shortlists'][column]
+        if not entries:
+            lines += ['本窗口没有合格候选；不补占位新闻，保留来源状态和全部材料待看。', '']
+        for group in entries:
+            title = ' / '.join(sorted({row['title'] for row in group['items']}))
+            lines += [f'### {text(title)}', '', '状态：待原文核查；不含生成新闻或能力排名。',
+                      *[f'- 待核：{text(check)}' for check in group['review_checks']]]
+            for row in group['items']:
+                lines += [f"- {text(row['source'])}：`{row['url'].replace('`', '%60')}`",
+                          *[f'  - {line}' for line in metadata_lines(row)]]
+            lines.append('')
+    return '\n'.join(lines) + '\n'
+
+
+def cited_urls(directory, reports=None):
     root = Path(directory)
     if not root.is_dir():
         raise ValueError("Publication history directory missing")
     urls = set()
     parser = MarkdownIt("commonmark")
-    for path in root.glob("????-??-??.md"):
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}\.md", path.name):
+    files = list(root.glob('????-??-??.md'))
+    if reports is not None and Path(reports).exists():
+        report_root = Path(reports)
+        if report_root.is_symlink() or not report_root.is_dir():
+            raise ValueError('Report history directory must be real')
+        files.extend(report_root.glob('????-??-??/ai-products-models.md'))
+    for path in files:
+        if path.name != 'ai-products-models.md' and not re.fullmatch(r"\d{4}-\d{2}-\d{2}\.md", path.name):
             continue
+        if path.is_symlink() or path.parent.is_symlink():
+            raise ValueError('Publication history must not use symlinks')
         if path.stat().st_size > 2 * 1024 * 1024:
             raise ValueError("Issue exceeds history scan limit")
         for token in parser.parse(path.read_text(encoding="utf-8")):
@@ -256,16 +405,19 @@ def main():
     parser.add_argument("--input", default=".audit-data/daily-candidates/export/candidates.json")
     parser.add_argument("--output", default=".audit-data/daily-candidates/export")
     parser.add_argument("--issues", default="issues")
+    parser.add_argument('--reports', default='reports')
     args = parser.parse_args()
     path = Path(args.input)
     if path.stat().st_size > 16 * 1024 * 1024:
         raise ValueError("Candidate input exceeds 16 MiB")
-    result = triage(json.loads(path.read_text(encoding="utf-8")), published_urls=cited_urls(args.issues))
-    rendered = render(result)  # Validate/render before updating either public-facing export.
+    result = triage(json.loads(path.read_text(encoding="utf-8")), published_urls=cited_urls(args.issues, args.reports))
+    rendered = render(result)  # Validate/render before updating any public-facing export.
+    columns = render_columns(result)
     root = Path(args.output)
     with lock(root):
         save_json(root / "editorial-decisions.json", result)
         (root / "editorial-shortlist.md").write_text(rendered, encoding="utf-8")
+        (root / 'editorial-columns.md').write_text(columns, encoding='utf-8')
     print(f"Editorial review queue: {len(result['shortlist'])} shortlisted / {len(result['groups'])} groups; publishable=false")
 
 

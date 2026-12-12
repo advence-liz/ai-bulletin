@@ -3,6 +3,14 @@ from pathlib import Path
 
 
 class WorkflowPaths(unittest.TestCase):
+    def test_daily_job_retains_column_queues_without_automatic_model_or_publication(self):
+        content = (Path(__file__).resolve().parents[1] / '.github/workflows/daily-candidates.yml').read_text()
+        self.assertIn('--reports reports', content)
+        self.assertIn('test -s .audit-data/daily-candidates/export/editorial-columns.md', content)
+        self.assertIn("- cron: '17 1 * * *'", content)
+        self.assertIn('default: false', content)
+        self.assertNotIn('git add -- issues', content)
+
     def test_daily_pipeline_uses_one_private_output_root(self):
         content = (Path(__file__).resolve().parents[1] / '.github/workflows/daily-candidates.yml').read_text()
         self.assertNotIn('$RUNNER_TEMP/daily-candidates', content)

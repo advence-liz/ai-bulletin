@@ -11,18 +11,20 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from source_audit import Fetcher, lock, moment, parse_feed, save_json
+from source_catalog import EXTRA_SOURCES, parse_extra
 
 SOURCES = {
     "openai-news": ("https://openai.com/news/rss.xml", "publication"),
     "simon-willison": ("https://simonwillison.net/atom/everything/", "publication; mixed topics, editorial filtering required"),
     "arxiv-cs-ai": ("https://rss.arxiv.org/rss/cs.AI", "announcement; not first submission"),
     "codex-releases": ("https://api.github.com/repos/openai/codex/releases?per_page=5", "REST published_at"),
+    **EXTRA_SOURCES,
 }
 HOSTS = {urllib.parse.urlsplit(url).hostname for url, _ in SOURCES.values()}
 # Additive metadata contract; do not copy arbitrary source bodies into public artifacts.
 METADATA_FIELDS = ("source_id", "published_raw", "updated", "date_basis", "announce_type", "work_id",
                    "version", "version_id", "metadata_warnings", "evidence_type", "body_sha256",
-                   "abstract", "abstract_status")
+                   "abstract", "abstract_status", "published_precision", "source_record")
 ARXIV_ID = r"(?:\d{4}\.\d{4,5}|[A-Za-z][A-Za-z0-9.-]*/\d{7})"
 ANNOUNCEMENTS = {"new", "cross", "replace", "replace-cross"}
 
@@ -62,6 +64,10 @@ def metadata_lines(row):
         lines.append(f"公告类型：{text(kind)}（{meaning.get(kind, '未知类型，不推定新稿')}）")
     if row.get("date_basis"):
         lines.append(f"日期口径：{text(row['date_basis'])}；原始日期：{text(row.get('published_raw') or '未知')}")
+    if row.get('source_record'):
+        lines.append(f"公告记录：{text(row['source_record'])}；页面相同不等于同一版本／公告")
+    if row.get('published_precision') == 'day':
+        lines.append('日期精度：日；按北京阅读日定位，不推定来源时区或精确发布时间')
     if row.get("metadata_warnings"):
         lines.append(f"元数据待核：{text(', '.join(row['metadata_warnings']))}")
     if row.get("abstract_status") == "available" and row.get("abstract"):
@@ -113,7 +119,16 @@ def feed_result(rows, start, end, basis):
             unsafe += 1
             continue
         try:
-            published = timestamp(row.get("published"))
+            if row.get('published_precision') == 'day':
+                value = row.get('published')
+                if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+                    raise ValueError('Calendar date required')
+                # This locates a publisher calendar day in the Beijing reading window;
+                # it is explicitly not an inferred publication instant or source timezone.
+                published = datetime.fromisoformat(value).replace(
+                    tzinfo=timezone(timedelta(hours=8))).astimezone(timezone.utc).isoformat()
+            else:
+                published = timestamp(row.get("published"))
         except (ValueError, TypeError, OverflowError):
             published = None
         if published is None:
@@ -125,9 +140,15 @@ def feed_result(rows, start, end, basis):
             continue
         seen.add(record_key)
         item = {"id": row["id"], "url": row["url"], "title": row.get("title", ""),
-                "published": published, "published_raw": row.get("published"), "updated": row.get("updated"),
-                "source_id": row.get("source_id"), "announce_type": row.get("announce_type"),
-                "date_basis": basis, "evidence_type": "source_metadata"}
+                "published": published, "published_raw": row.get("published_raw", row.get("published")),
+                "updated": row.get("updated"), "source_id": row.get("source_id"),
+                "announce_type": row.get("announce_type"),
+                "date_basis": row.get('date_basis', basis), "evidence_type": "source_metadata"}
+        for field in ('published_precision', 'source_record', 'body_sha256', 'version_id', 'metadata_warnings'):
+            if field in row:
+                item[field] = row[field]
+        if row.get('published_precision') == 'day':
+            item['date_basis'] += '; Beijing reading-day bucket only, not a publication timestamp'
         item.update(paper_metadata(row))
         if "work_id" in item:
             item.update({key: row[key] for key in ("abstract", "abstract_status") if key in row})
@@ -195,20 +216,31 @@ def run(args):
         run_id = str(time.time_ns())
         raw = output / "raw" / run_id
         raw.mkdir(parents=True)
-        fetch = Fetcher(raw, time.monotonic() + args.time_budget, allowed_url=allowed)
+        deadline = time.monotonic() + args.time_budget
+        source_budget = args.time_budget / max(1, len(SOURCES))
+        requests = []
         report = {"schema_version": 1, "run_id": run_id, "generated_at": datetime.now(timezone.utc).isoformat(),
                   "start": args.start, "end": args.end, "published": False, "sources": {}}
         for name, (url, basis) in SOURCES.items():
+            # Serial, bounded collection: each publisher receives a fair timeout slice,
+            # and its own raw directory prevents response filenames from colliding.
+            source_raw = raw / name
+            source_raw.mkdir()
+            fetch = Fetcher(source_raw, min(deadline, time.monotonic() + source_budget), allowed_url=allowed)
             try:
                 data, meta = fetch.get(url)
-                result = release_result(json.loads(data), args.start, args.end) if name == "codex-releases" else feed_result(
-                    parse_feed(data)[0], args.start, args.end, basis)
+                if name == 'codex-releases':
+                    result = release_result(json.loads(data), args.start, args.end)
+                else:
+                    rows = parse_extra(name, data) if name in EXTRA_SOURCES else parse_feed(data)[0]
+                    result = feed_result(rows, args.start, args.end, basis)
                 result["request"] = {key: meta[key] for key in
                                      ("url", "final_url", "status", "started_at", "bytes", "sha256") if key in meta}
                 report["sources"][name] = result
             except Exception as exc:
                 report["sources"][name] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
-        save_json(raw / "requests.json", fetch.requests)
+            requests.extend({'source': name, **request} for request in fetch.requests)
+        save_json(raw / "requests.json", requests)
         export(output / "export", report)
         for name, result in report["sources"].items():
             print(name, result["status"], f"candidates={len(result['items'])}" if result["status"] == "ok" else result["error"])

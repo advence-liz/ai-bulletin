@@ -36,13 +36,15 @@ jobs:
           args=()
           if [ "$REFRESH" = true ]; then args+=(--refresh); fi
           python collection_recovery.py --time-budget 180 --output .audit-data/daily-candidates "${args[@]}"
-      - name: Build an unpublished editorial review queue
+      - name: Build bounded daily column review queues
         id: queue
         if: always() && steps.scan.outputs.has_work == 'true'
         run: >-
           python editorial_triage.py
           --input .audit-data/daily-candidates/export/candidates.json
           --output .audit-data/daily-candidates/export
+          --reports reports
+          && test -s .audit-data/daily-candidates/export/editorial-columns.md
       - name: Freeze pinned original evidence without a model
         id: evidence
         if: always() && steps.scan.outputs.has_work == 'true'
