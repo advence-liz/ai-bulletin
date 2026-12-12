@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { checkIssues } from './publication-gate.ts';
+import { checkIssues, checkReports, PRODUCTS_MODELS_REPORT } from './publication-gate.ts';
 import { auditDirectory } from './draft-editorial.ts';
 
 const root = process.cwd();
 // Validate and freeze all bytes before touching deployable output (including legacy edits).
 const issues = checkIssues(root);
+const reports = checkReports(root);
 const lock = path.join(await auditDirectory('.audit-data',root),'.site-build.lock');
 try {fs.mkdirSync(lock);} catch {throw new Error('Build output lock held; operator inspection required');}
 try {
@@ -22,6 +23,11 @@ try {
     const directory = path.join(output,'digests',date);
     fs.mkdirSync(directory,{recursive:true});
     fs.writeFileSync(path.join(directory,'ai-daily.md'),markdown);
+  }
+  for (const {date,markdown} of reports) {
+    const directory = path.join(output,'digests',date);
+    fs.mkdirSync(directory,{recursive:true});
+    fs.writeFileSync(path.join(directory,`${PRODUCTS_MODELS_REPORT}.md`),markdown);
   }
   fs.copyFileSync('vendor/agents-radar/index.html',path.join(output,'index.html'));
   fs.copyFileSync('vendor/agents-radar/LICENSE',path.join(output,'LICENSE-agents-radar.txt'));
