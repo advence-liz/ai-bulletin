@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "policy": "operator-publication-gate-v1",
+  "issue_date": "2026-12-12",
+  "draft_sha256": "b87c39711afa7fa545d9bc2c3989fff894a5c156c20e1bf20dc1aafc630e3dec",
+  "content_sha256": "441c713995ade2b0237187e7027912603a5e254eee12800f91c8f6ee13d96761",
+  "source": "operator_attestation_not_authenticated",
+  "independent_confirmation": false,
+  "approval_scope": "editorial_release_only",
+  "decision": "approve",
+  "reviewed_at": "2026-12-12T02:47:52.511Z",
+  "checks": {
+    "final_text": true,
+    "scope_and_omissions": true
+  },
+  "claims": [
+    {
+      "claim_id": "e00b66fa446b1e724ed008796f70fd9d3faf986662687762e71269eba0749cbd",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "2122cc70dd6030076ca25ab2fd5018c114136892eeb7fecd14f4475ae6cb8b92",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "57f9a17a27321e024423d79defe05fddca048e3eb55f773b4e451fe27cf061e8",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "e2ee4d9c5c75bee8417550a43dced2a0181734f7bd91352f96e228446f735a16",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "d8173784e88bd3da29e2e8a3580ff7d1c62483b9bb285ae44781456eb949da45",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "cb499f90c48baf294d9b69277b33809b5fd2dffc8c9284348d87b007861a02ef",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "2a7da0815b2c519a9e2f407fe6e0025279f2952ddc818a39bfee4bee76cd1a97",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "17a1a3967f8b3756a8d17316ed4121911772519f07df21557f5e2cc59b1537c9",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "d619daee533eef142d043155f3729b34776c6bc6b55e8b2867ad11e12d005c24",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "95010f6b4bf1c399b8ea9ab3cecdbe9bf9f1aefeef13169387e8c802f903ea4e",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "4a5ade09406e8ed789790df4c2b6d1aed51cef9cfa1cc21e6a087d17dd0d50a6",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    }
+  ]
+}
