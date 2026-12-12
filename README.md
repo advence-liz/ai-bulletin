@@ -4,7 +4,9 @@
 
 ## 阅读最新一期
 
-[2026 年 12 月 12 日：先查依赖风险，再看 AI Coding 的验证链](issues/2026-12-12.md) — 5 个主题：orjson、Codex 0.177.3、OpenAI/Mozilla 安全案例，以及 Search-Engine Bench 和 PUKs 两篇研究观察。区分今日更新与近期补读；采用 AI 辅助编辑与原源支持性核查，未经过外部真人复核、产品实测或论文独立复现。
+[2026 年 12 月 12 日：AI 商业化、行业与金融资讯，兼看 Coding 验证链](issues/2026-12-12.md) — 8 个主题，包含 Adobe 的 AI 收入、Salesforce 企业 Agent 计费、Rezolve 融资披露，以及原有工程与研究观察。区分今日更新与近期补读；采用 AI 辅助编辑与原源支持性核查，未经过外部真人复核、产品实测或论文独立复现。
+
+[同日专题：AI 产品与模型观察](reports/2026-12-12/ai-products-models.md) — AI 软硬件、国内外模型进展与 Coding 对比。并列保留不同发布方、测试版本和 harness 的差异，不编全能榜；[直接阅读专题](https://advence-liz.github.io/ai-bulletin/#2026-12-12/ai-products-models)。
 
 [上一期：2026 年 12 月 11 日](issues/2026-12-11.md) — 行业、Coding、企业与研究，6 个主题及 1 项近期预告。
 
@@ -66,6 +68,8 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
 ```
 
 浏览器打开 `http://127.0.0.1:8765` 可阅读现有小报；原文仍由 `issues/` 维护，构建映射到上游归档格式。阅读器提供中文阅读排版、栏目跳转、日期归档、搜索和明暗主题，支持手机宽度。
+
+专题使用 `reports/YYYY-MM-DD/ai-products-models.md`，必须配套 `ai-products-models.review.json`；与日报使用同一审核校验，每篇最多 18 条完整批准的主张，不沿用旧正文批准。构建先验证所有日报与专题，再写阅读页和 RSS；同一日期可选择两种内容。专题目前仍需人工选题与 AI 辅助编辑，未新增自动采集或自动模型评测。
 
 Pages 入口：[AI 小报](https://advence-liz.github.io/ai-bulletin/)，RSS：[订阅](https://advence-liz.github.io/ai-bulletin/feed.xml)。部署工作流位于 `.github/workflows/pages.yml`，推送 `main` 或手动触发后，执行测试、类型检查、构建与部署；是否上线以该提交的 Actions 部署结果为准。构建中的站点地址可用进程变量 `SITE_URL` 配置。
 

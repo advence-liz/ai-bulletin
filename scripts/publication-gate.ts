@@ -182,10 +182,37 @@ export function validateIssue(date: string, markdown: string, input?: unknown): 
   }
   return 'approved';
 }
-function readJsonFile(filename: string): unknown {
+function readRegularFile(filename: string): string {
   const stat=lstatSync(filename);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 2*1024*1024) throw new Error('Invalid approval file');
-  return strictJson(readFileSync(filename,'utf8'));
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 2*1024*1024) throw new Error('Invalid publication file');
+  return readFileSync(filename,'utf8');
+}
+function readJsonFile(filename: string): unknown {
+  return strictJson(readRegularFile(filename));
+}
+export const PRODUCTS_MODELS_REPORT = 'ai-products-models';
+export function checkReports(root=process.cwd()): {date: string; markdown: string}[] {
+  const directory=path.join(root,'reports');
+  let stat;
+  try {stat=lstatSync(directory);} catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Reports directory must be real');
+  const reports=[];
+  for (const date of readdirSync(directory)) {
+    issueDate(date);
+    const folder=path.join(directory,date),folderStat=lstatSync(folder);
+    if (!folderStat.isDirectory() || folderStat.isSymbolicLink()) throw new Error('Report date directory must be real');
+    const markdownName=`${PRODUCTS_MODELS_REPORT}.md`,receiptName=`${PRODUCTS_MODELS_REPORT}.review.json`;
+    const names=readdirSync(folder);
+    if (names.some(name=>name !== markdownName && name !== receiptName)) throw new Error('Unknown report file or directory');
+    // Reports never inherit the daily frozen-legacy exception: the companion is mandatory.
+    if (names.length !== 2 || !names.includes(markdownName) || !names.includes(receiptName)) throw new Error('Report requires markdown and companion approval receipt; no orphans');
+    const markdown=readRegularFile(path.join(folder,markdownName)),receipt=readJsonFile(path.join(folder,receiptName));
+    validateIssue(date,markdown,receipt);reports.push({date,markdown});
+  }
+  return reports;
 }
 export function checkIssues(root=process.cwd()): {date: string; markdown: string}[] {
   const directory=path.join(root,'issues');
@@ -236,7 +263,7 @@ export async function runPublicationCli(argv: string[], root=process.cwd()): Pro
   }
   if (args['--mode'] === 'check') {
     if (Object.keys(args).length !== 1) throw new Error('Check mode takes no input/output flags');
-    console.log(`Publication gate: ${checkIssues(root).length} issue(s) validated; zero model calls`);return;
+    console.log(`Publication gate: ${checkIssues(root).length} issue(s) validated; ${checkReports(root).length} report(s) validated; zero model calls`);return;
   }
   if (!['prepare','stage','inspect'].includes(args['--mode']) || !args['--input']) throw new Error('mode prepare|stage|inspect|check required');
   const draft=strictJson(await readPack(args['--input'])) as Draft;

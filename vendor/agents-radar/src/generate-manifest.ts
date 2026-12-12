@@ -1,7 +1,12 @@
 import fs from "fs";
 import path from "path";
 import { marked } from "marked";
-import { REPORT_LABELS } from "./i18n.ts";
+import { REPORT_LABELS as UPSTREAM_REPORT_LABELS } from "./i18n.ts";
+
+const REPORT_LABELS: Record<string,string> = {
+  ...UPSTREAM_REPORT_LABELS,
+  'ai-products-models': 'AI 产品与模型观察',
+};
 
 const DIGESTS_DIR = "digests";
 const MANIFEST_PATH = "manifest.json";
@@ -10,6 +15,7 @@ const SITE_URL = process.env['SITE_URL'] ?? 'https://advence-liz.github.io/ai-bu
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const REPORT_FILES = [
   'ai-daily',
+  'ai-products-models',
   "ai-cli",
   "ai-cli-en",
   "ai-agents",
