@@ -2,13 +2,13 @@
   "schema_version": 1,
   "policy": "operator-publication-gate-v1",
   "issue_date": "2026-12-12",
-  "draft_sha256": "b87c39711afa7fa545d9bc2c3989fff894a5c156c20e1bf20dc1aafc630e3dec",
-  "content_sha256": "441c713995ade2b0237187e7027912603a5e254eee12800f91c8f6ee13d96761",
+  "draft_sha256": "0ee6a905109dd95957e2c631f27d71b1b3ce00454558b45c0565040964a102ec",
+  "content_sha256": "955aa0f3f09b74c8a37f4d98cd53f73bed1167fac36951da461c4211bf918db5",
   "source": "operator_attestation_not_authenticated",
   "independent_confirmation": false,
   "approval_scope": "editorial_release_only",
   "decision": "approve",
-  "reviewed_at": "2026-12-12T02:47:52.511Z",
+  "reviewed_at": "2026-12-12T04:08:05.231Z",
   "checks": {
     "final_text": true,
     "scope_and_omissions": true
@@ -126,6 +126,83 @@
     },
     {
       "claim_id": "4a5ade09406e8ed789790df4c2b6d1aed51cef9cfa1cc21e6a087d17dd0d50a6",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "d0b0ddd7914987162ed4319785ba88885f920c1f945de879574f21dee08cfa6f",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "9f5f1c850f2909c4e4a53e2fe94aadbfc3787a3a1472a3abd31027b7c64e1ffa",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "f11a6e3c1c22b08a40bc28e222a38c9fa52fdee5fbac479af80942faae980663",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "bf3512c1b874d1a3acfb6fce135ec98e5e9b3e140a779e26574280381da765d3",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "fbb61ec33bcce09db53e12ceb50a2d94a155182d8ceacc83b77b6364072bbc1f",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "97242300cca9d94560d5298f5242d4291d8c6b6dbf071694ad72ead122f8bdb4",
+      "decision": "approve",
+      "checks": {
+        "source_support": true,
+        "attribution": true,
+        "numbers_conditions": true,
+        "time_version": true,
+        "counterevidence": true
+      }
+    },
+    {
+      "claim_id": "b199e30b76c80b2a7243e5c12e265278f4bc978a94a6909061b129a7ee718124",
       "decision": "approve",
       "checks": {
         "source_support": true,
