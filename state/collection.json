@@ -2,7 +2,7 @@
   "schema_version": 1,
   "sources": {
     "openai-news": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -35,11 +35,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
-      "snapshot_sha256": "c5cdee9a6d3b558640ea2d81e3d5720173adaeb4fe5182a7b89b4ca6e129ec52"
+      "last_run_id": "1798703983243198305",
+      "snapshot_sha256": "1bf64ca226c52b8d082bd09dce5c8d0f22fd5efe1382ed8114b5fcc64a562e5d"
     },
     "simon-willison": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -72,11 +72,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
-      "snapshot_sha256": "9ca3f2695b85c4a934164787d8fc3812790b12617381f4e4e72cbd77681105c5"
+      "last_run_id": "1798703983243198305",
+      "snapshot_sha256": "f6fc947bcdf1b8a65067abad5002a6523bcb880aeb6dc95631147c26049dc477"
     },
     "arxiv-cs-ai": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -109,11 +109,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
-      "snapshot_sha256": "eb42662404572873b051aaf0c428cb3074aadf55c1b3103a8729a41651b43acf"
+      "last_run_id": "1798703983243198305",
+      "snapshot_sha256": "6e9658fd576a79937f19c20cb9c5acbad3f57f46cc8fcf7ffd0edb7c6cb37323"
     },
     "codex-releases": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -146,11 +146,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
-      "snapshot_sha256": "86db4d3f6edd07aea0e0e232306e0d86c09db5fb0c208d97540f0bc2f20fce9f"
+      "last_run_id": "1798703983243198305",
+      "snapshot_sha256": "bbf241eb46ba92858974aee009273cc58e175445b021afb5346b04548700b6b4"
     },
     "google-blog": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -183,11 +183,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
+      "last_run_id": "1798703983243198305",
       "snapshot_sha256": "86a62a9e97b6c9e7c2c4d24f8852ff5a15e18bf5334529f5004e7b6d221a8018"
     },
     "nvidia-blog": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -220,11 +220,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
-      "snapshot_sha256": "0c40f8bdcb70e6ed40cae5a531f7ce120ffec0f54c529bbf9aa9cffa8e25de22"
+      "last_run_id": "1798703983243198305",
+      "snapshot_sha256": "116d6162db71a422a7eb187396a60585c26eb8ed9a5d8f1192116f2b40a58244"
     },
     "meta-news": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -257,11 +257,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
+      "last_run_id": "1798703983243198305",
       "snapshot_sha256": "5304e60cd252df19d468de049e7c617ea17ada6e93f7ef80554e33de3e36a153"
     },
     "deepseek-updates": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -294,11 +294,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
+      "last_run_id": "1798703983243198305",
       "snapshot_sha256": "69ad5cd1761b8a14296f52c29d7b41ddd2960dad836adf8faf6dd44ecbff7c82"
     },
     "zcode-updates": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -331,11 +331,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
+      "last_run_id": "1798703983243198305",
       "snapshot_sha256": "8f2dc368d48dd6da4438bc272a4e0d69351385b84115bd75b0bdfeb0ba9f84dc"
     },
     "qwen-code-releases": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -368,11 +368,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
-      "snapshot_sha256": "5568e3f22100e01525bc23aa3ed46a7a5412432485c7effea19b64a26c58c54c"
+      "last_run_id": "1798703983243198305",
+      "snapshot_sha256": "a6bd812d721c5e971ff9ebe0809dab738d73e85565a94a5c1410bd65149ee857"
     },
     "salesforce-investor": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -405,11 +405,11 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
-      "snapshot_sha256": "66d0003eb09e03119b5f94a8fd0e7122a40d53745a761a18377017cab5113f2e"
+      "last_run_id": "1798703983243198305",
+      "snapshot_sha256": "853e780aec980384fddaf037bc6e26158b80a90b45407170606d6b0374d22a1b"
     },
     "aws-whats-new": {
-      "observed_until": "2026-12-29T16:00:00+00:00",
+      "observed_until": "2026-12-30T16:00:00+00:00",
       "gaps": [
         {
           "start": "2026-12-13T16:00:00+00:00",
@@ -442,8 +442,8 @@
           "status": "needs_archive_review"
         }
       ],
-      "last_run_id": "1798617574111561155",
-      "snapshot_sha256": "2e901445e4af0910cc06eb0e8d038295a1f948335d7842f165c6254da3939b79"
+      "last_run_id": "1798703983243198305",
+      "snapshot_sha256": "343e69013114ecc4c00a3f902f28cebd3b5ea65eb38c513a68c8ac74f6fac7bd"
     }
   }
 }
